@@ -1,0 +1,15 @@
+{
+  "name": "vdc-vault-calc-skill",
+  "owner": {
+    "name": "comnam90",
+    "url": "https://github.com/comnam90"
+  },
+  "description": "Unofficial Claude Code skill for driving the official Veeam calculator (Veeam Data Cloud Vault sizing).",
+  "plugins": [
+    {
+      "name": "vdc-vault-calc",
+      "source": "./",
+      "description": "Drive the official Veeam calculator for Veeam Data Cloud Vault / Vault Archive storage figures."
+    }
+  ]
+}

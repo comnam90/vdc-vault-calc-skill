@@ -1,0 +1,74 @@
+# Veeam Vault sizing: reference
+
+Read this when the user asks *why* a number is what it is, or before using `--points` or `--raw`. Flags and defaults are in `vcalc.py schema`, not here. Everything here was observed from the public calculator API.
+
+## How each result is calculated
+
+**VM/Agent**
+- **Daily increment** = source TB × (1 − reduction%) × change%. With 31.9 TB, 50% and 1%, that's 0.16 TB.
+- **`vault_tb`** = performance tier restore points + immutability overhead. This is the API's `totalStorageTB`.
+- **`immut_overhead_tb`** = one daily increment × block generation days (Azure 10, AWS 30). It is already included in `vault_tb`. It does not depend on `--immut`, provided retention covers the immutability period.
+- **`archive_tb`** = every restore point moved to Vault Archive. The API has no field for it; the CLI adds up the archive disk entries, the same way the web UI does.
+- **`capacity_tb`** is only printed when a capacity tier is present. The CLI never enables one.
+- **`puts_k_mo_*`** are thousands of PUTs per month, shown as first month / steady state.
+
+**NAS/Object**
+- **`vault_tb`** = the steady state after retention fills: primary chain + GFS + block generation overhead. Source size is projected over `--forecast-years` at `--growth`% first.
+- **`vault_tb_m1`** = storage at the end of month 1.
+- **`gfs_tb`** = the weekly, monthly and yearly share of `vault_tb`.
+- **`puts_mo`** = raw PUT counts per month (month 1 / final). Unlike VM, these are *not* thousands.
+
+## What moves the numbers
+- **One full backup per tier.** The oldest point in each tier holds a whole full: 15.95 TB for 31.9 TB at 50% reduction. The other GFS points only hold changed blocks: 0.8 TB for a monthly and 2.87 TB for a yearly in the example below. Adding GFS points grows storage roughly linearly; adding a tier adds another full.
+- **Platform.** AWS's 30-day block generation triples the immutability overhead compared with Azure's 10 days. For 31.9 TB with 30 days: Azure 23.0 TB, AWS 26.2 TB. With the GFS and archive example below: Azure 23.8 TB, AWS 27.0 TB, and archive is the same on both (28.9 TB).
+- **Archive tier.** Moving GFS points older than `--archive-days` to Vault Archive takes them out of `vault_tb` but adds a new full in the archive tier. **`--standalone`** makes every archived point a full: 28.9 TB becomes 191.4 TB in the example below. Only use it when the user asks for standalone archives.
+- **Growth.** It compounds annually, so 15.87% over 5 years roughly doubles the source size before sizing.
+- **Immutability periods.** VBR minimums: 30 days for Vault and 180 days for Vault Archive; the archive move period is at least 90 days. Higher values are allowed. Above the minimum, `--immut` doesn't change `vault_tb` as long as retention covers it. `--archive-immut` is sent to the API, but as of 2026-11-16 it only marks which points are immutable; it doesn't change `archive_tb`.
+- **If results change** for the same inputs, the hosted calculator has probably been updated. Report the new figures, and mention that they differ from earlier runs if the user is comparing.
+
+## Reading `--points` (VM only)
+The example used throughout this file is `vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive`, which gives `vault_tb=23.8 archive_tb=28.9`, the same as the web UI:
+```
+performance(36pts,22.17TB): D1-D6x0.16* W1x0.16* ... D31-D34x0.16 W5/M1x0.8 M2x15.95
+archive(12pts,28.89TB): M3x0.8* ... M12/Y1x2.87* Y2x2.87* Y3x15.95*
+```
+- One line per tier: `tier(point count, tier total TB)`.
+- **`D1-D6x0.16`** = six consecutive daily points, **each** 0.16 TB. Only dailies are grouped.
+- **`W5/M1`** = a single point that is both the 5th weekly and the 1st monthly.
+- **`*`** = immutable at the time shown.
+- **D, W, M, Y** = daily, weekly, monthly and yearly. The number is the point's age in days (D) or its position (W, M, Y).
+- The tier totals don't add up to `vault_tb`. `vault_tb` adds the immutability overhead, and points share blocks.
+
+## Where things are in a `--raw` response
+`--raw` prints about 8 KB (VM) or 4 KB (NAS). Pull out only these paths:
+
+| Workload | Path | Meaning |
+|---|---|---|
+| VM | `data.totalStorageTB` | `vault_tb` |
+| VM | `data.repoCompute.compute.volumes[]` | where `diskPurpose`=4: archive, 13: capacity tier, 3: performance tier. `diskGB` is in GB (÷1024 for TB). |
+| VM | `data.performanceTierImmutabilityTaxGB` | overhead, in GB |
+| VM | `data.transactions.{performance,capacity,archive}TierTransactions.{first,final}MonthTransactions` | thousands of PUTs |
+| VM | `data.restorePoints[]` | `pointType`, `day`, `backupCapacity` (TB), `isFull`, `isGFS`, `isImmutable`, `flags` |
+| NAS | `data.primaryRepo.objectCapacityTB.objCapacity{Month1,Final}TB` | `vault_tb_m1` and `vault_tb` |
+| NAS | `data.primaryRepo.arraySizing` | `incrementTB`, `blockgenOverheadTB`, `weeklyTB`/`monthlyTB`/`yearlyTB` (per point), `capacityGfsTB` |
+| NAS | `data.helper.projectedSourceDataTB` | source size after growth |
+| NAS | `data.proxy`, `cacheRepo`, `repoGtw`, `proxySizing` | compute sizing only, not storage |
+
+Errors come back as `{success:false, messages:[...]}` or as `errors{field:[msg]}` with HTTP 400. The CLI flattens both to one line.
+
+## Units: TB vs TiB
+- **Vault is purchased and metered in TiB.** Quotes and results should be in TiB.
+- **The calculator is binary (×1024) throughout but labels it "TB",** so its figures are TiB. Storage scales in proportion to `--tb`: 10 → 100 gives VM 7.4 → 74.5 and NAS 14.8 → 148.5. The output is therefore in the same unit as the input.
+- **The CLI's input defaults to TiB.** `--source-unit tb` divides by 1.0995 (2^40 / 10^12) before sizing. For example, `--tb 35.07 --source-unit tb` is 31.9 TiB and gives `vault_tb=23.8` TiB.
+- **Where source figures come from:**
+  - TiB (labelled "TB"): VBR, Veeam ONE, Windows. Use the default.
+  - Decimal TB: NAS arrays, storage vendors, most cloud consoles, drive capacities. Use `--source-unit tb`.
+- **Getting this wrong** by passing a decimal-TB figure as TiB overstates the quote by about 10%.
+- **Absolute counts** (PUTs, throughput, compute) also assume binary bytes, so they're correct once the input is in TiB.
+
+## Known limits
+- **NAS has no Vault Archive option.** The API's NAS "archive copy" sizes a disk repository, not Vault Archive, so the CLI doesn't expose it.
+- **`--sources` (NAS) only changes compute sizing**, such as proxy tasks. Storage and PUTs are the same either way.
+- **The calculator has no copy mode.** Size each backup copy target as its own run; SKILL.md explains how.
+- **The CLI only sizes Vault.** Other repository types, such as on-prem block storage, a capacity tier or Azure Blob, are out of scope. Use the web calculator for those.
+- **Verified against the web UI on 2026-11-16:** VM, 31.9 TB with 5W/12M/3Y and archive → 23.8 / 28.9 TB. NAS, 818.55 TB with 180d, 4W/12M/5Y, 90-day immutability and 15.87% growth over 5 years → 2,195.7 TB.
