@@ -119,7 +119,8 @@ The docs support this in four places:
 - If the SOBR has a capacity tier, only the Move policy is available. Copy is available only for direct archiving from the performance tier. https://helpcenter.veeam.com/docs/vbr/userguide/new_archive_tier.html
 
 **Archive tier rules:**
-- **Archive window: at least 180 days, not 90.** "If you use Veeam Data Cloud Vault Archive as the archive tier extent, the archive window value must be at least 180 days." Both the console and web UI wizards say this.
+- **Archive window: minimum 90 days (move policy).** *Correction (2026-12-02):* the live pages, updated 2026-09-16, say "If you use Veeam Data Cloud Vault Archive as the archive tier extent and apply the move policy, the minimum archiving period is set to 90 days." This appears on the limitations page and both wizard pages. An earlier version of this file quoted a stale 2026-08-12 revision of the wizard pages that said 180. The CLI's 90-day minimum is correct.
+  - https://helpcenter.veeam.com/docs/vbr/userguide/limitations_archive_tier.html
   - https://helpcenter.veeam.com/docs/vbr/userguide/new_archive_tier.html
   - https://helpcenter.veeam.com/docs/vbr/userguide/add_archive_tier.html
 - **Immutability:** at least 180 days and at most 999. It is always on. The mode is either "for the entire duration of their retention policy" (GFS retention, floored at the minimum) or "minimum immutability period only". https://helpcenter.veeam.com/docs/vbr/userguide/veeam_data_cloud_archive_folder_web.html and https://helpcenter.veeam.com/docs/vbr/userguide/immutability_archive_tier.html
@@ -137,7 +138,7 @@ The docs support this in four places:
 | VB for Azure and VB for AWS cannot target Vault Archive directly | **Confirmed** (§4). |
 | The only route to archive is a VBR BCJ to a SOBR of Vault Foundation/Advanced + Vault Archive | **Confirmed**, with two qualifications: the Vault extent must be the **Azure** edition, and the BCJ needs GFS (§5). |
 | Minimum immutability: 30 days for Vault, 180 days for Archive | **Confirmed for VBR repositories** (build 13.1.0.41+). **Not stated** for appliance-direct vault targets, where immutability = retention + block generation (§2). |
-| (Repo and issue) 90-day archive move minimum | **Contradicted.** VBR 13 requires an archive window of at least 180 days with Vault Archive (§5). |
+| (Repo and issue) 90-day archive move minimum | **Confirmed.** Live docs (2026-09-16) give a 90-day minimum for the move policy (§5). |
 
 ## Impact on downstream tickets
 
@@ -151,5 +152,5 @@ The docs support this in four places:
   - GFS is required for archiving.
   - Encryption is required for both the Vault job and the archive tier.
   - The SOBR's Vault extent must be the Azure edition, so EC2 sources are cross-cloud.
-  - The archive move must be at least 180 days, and archive immutability at least 180 days.
-- **Repo:** `ARCHIVE_MIN_MOVE = 90` in `vcalc.py` conflicts with the 180-day archive window. This is not changed here; follow up separately.
+  - The archive move must be at least 90 days (move policy), and archive immutability at least 180 days.
+- **Repo:** `ARCHIVE_MIN_MOVE = 90` in `vcalc.py` matches the live docs. No change is needed.
