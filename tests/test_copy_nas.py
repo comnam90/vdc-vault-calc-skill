@@ -153,6 +153,11 @@ class TestNasCopyChecking(unittest.TestCase):
             "error: copy1: archive: NAS has no Vault Archive, so a nas copy takes no archive keys; "
             "immut must be >= 30 days (Vault minimum)"])
 
+    def test_bad_days_does_not_drop_immut_rule(self):
+        err = self.assertRejected("days=abc,immut=20")
+        self.assertEqual(err.splitlines(), [
+            "error: copy1: days must be an integer, got 'abc'; immut must be >= 30 days (Vault minimum)"])
+
     def test_every_target_checked_one_line_each(self):
         err = self.assertRejected("immut=20", "archive", extra=["--immut", "20"])
         lines = err.splitlines()

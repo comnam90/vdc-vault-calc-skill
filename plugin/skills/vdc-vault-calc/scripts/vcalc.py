@@ -8,7 +8,6 @@ import argparse
 from dataclasses import dataclass
 import json
 import os
-import re
 import sys
 import urllib.error
 import urllib.request
@@ -96,12 +95,8 @@ def round_figures(figures, rules):
 
 
 def cli_flag(key):
-    """Rule errors name a setting by its CLI flag, except for copy targets (spec_key)."""
+    """Rule errors name a setting by its CLI flag; copy targets use the spec key."""
     return f"--{key}"
-
-
-def spec_key(key):
-    return key
 
 
 def raise_problems(errs):
@@ -543,9 +538,11 @@ def parse_copy(spec, workload):
     return out, errs, rejected
 
 
-def _names(msg, keys):
-    """True if msg names any of keys as a whole spec key ('days' is not in 'archive-days')."""
-    return any(re.search(rf"(?<![\w-]){re.escape(k)}(?![\w-])", msg) for k in keys)
+_MARK = "\x1f"  # wraps setting names in copy rule messages, so filtering can find them
+
+
+def _marked(key):
+    return f"{_MARK}{key}{_MARK}"
 
 
 def copy_target(a, name, spec):
@@ -565,7 +562,9 @@ def copy_target(a, name, spec):
     t = engine_target(name, engine, c)
 
     def validate(args):
-        raise_problems([m for m in COPY_PROBLEMS[engine](args, key=spec_key) if not _names(m, rejected)])
+        msgs = COPY_PROBLEMS[engine](args, key=_marked)
+        raise_problems([m.replace(_MARK, "") for m in msgs
+                        if not any(_marked(k) in m for k in rejected)])
 
     t.validate = validate
     t.error = "; ".join(errs) or None

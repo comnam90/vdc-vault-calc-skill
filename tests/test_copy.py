@@ -231,6 +231,14 @@ class TestCopyChecking(unittest.TestCase):
         self.assertNotIn("days (30) must be >= immut", err)
         self.assertIn("archive-days must be >= 90", err)  # a different key, still reported
 
+    def test_bad_days_does_not_drop_rules_that_merely_say_days(self):
+        err = self.assertRejected("days=abc,immut=20", "days=abc,months=6,archive,archive-immut=90")
+        self.assertEqual(err.splitlines(), [
+            "error: copy1: days must be an integer, got 'abc'; immut must be >= 30 days (Vault minimum)",
+            "error: copy2: days must be an integer, got 'abc'; "
+            "archive-immut must be >= 180 days (Vault Archive minimum)",
+        ])
+
     def test_primary_errors_keep_flag_names(self):
         err = self.assertRejected("days=40,immut=60", extra=["--immut", "60"])
         self.assertEqual(err.splitlines(), [
