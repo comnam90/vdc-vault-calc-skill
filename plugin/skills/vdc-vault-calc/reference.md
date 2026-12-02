@@ -39,6 +39,17 @@ archive(12pts,28.89TB): M3x0.8* ... M12/Y1x2.87* Y2x2.87* Y3x15.95*
 - **D, W, M, Y** = daily, weekly, monthly and yearly. The number is the point's age in days (D) or its position (W, M, Y).
 - The tier totals don't add up to `vault_tb`. `vault_tb` adds the immutability overhead, and points share blocks.
 
+## Backup copy jobs (`--copy`)
+Each `--copy "k=v,..."` adds one target, named `copy1`, `copy2` and so on in the order given. The primary is `primary`.
+- **Independent runs.** Every target is its own VM request with its own policy and platform, so a copy to AWS uses AWS block generation (30 days) even when the primary is on Azure.
+- **Inherited from the source (source data):** `--tb` after `--source-unit` conversion, `--change`, `--growth`, `--forecast-years`. Setting any of them, or `source-unit`, in a spec is rejected: a copy always protects the same data.
+- **Compression:** `reduction` is inherited unless the spec sets it, because a BCJ can change compression.
+- **Everything else** falls back to the CLI default, not the primary's value: days 30, no GFS, immut 30, platform azure, archive off, archive-days 90, archive-immut 180, not standalone. The backup window is the default 8 hours; it doesn't affect storage.
+- **Checking:** every target is checked with the `vm` rules before any request. Each failing target prints one `error: <target>: ...` line, and the command exits 2. If any request fails, it exits 3 and prints no target or total lines.
+- **Total:** `total vault_tb=... archive_tb=...` sums the unrounded figures, then rounds to 0.1, so it can differ by 0.1 from adding the rounded lines. `archive_tb` appears only when some target has archive. PUTs and overhead aren't totalled.
+- **Other formats:** `--format json` gives `{"targets":[{"target":...,"platform":...,...}],"total":{...}}`. `--points` prints each target's line followed by its tiers, then the total, then the legend once. `--dry-run` and `--raw` print one `target=<name> path=<endpoint> <json>` line per request.
+- **Example** (checked against the live API on 2026-12-02): `vm --tb 31.9 --copy "weeks=5,months=12,years=3,archive"` gives `primary` 23.0, `copy1` 23.8 / 28.9 (the same as the archive example above), and `total vault_tb=46.7 archive_tb=28.9`.
+
 ## Where things are in a `--raw` response
 `--raw` prints about 8 KB (VM) or 4 KB (NAS). Pull out only these paths:
 
@@ -69,6 +80,6 @@ Errors come back as `{success:false, messages:[...]}` or as `errors{field:[msg]}
 ## Known limits
 - **NAS has no Vault Archive option.** The API's NAS "archive copy" sizes a disk repository, not Vault Archive, so the CLI doesn't expose it.
 - **`--sources` (NAS) only changes compute sizing**, such as proxy tasks. Storage and PUTs are the same either way.
-- **The calculator has no copy mode.** Size each backup copy target as its own run; SKILL.md explains how.
+- **The public API has no copy mode.** `--copy` sizes each backup copy job target as its own independent run (see Backup copy jobs). Copies are assumed to run daily (immediate mode or daily periodic).
 - **The CLI only sizes Vault.** Other repository types, such as on-prem block storage, a capacity tier or Azure Blob, are out of scope. Use the web calculator for those.
 - **Verified against the web UI on 2026-11-16:** VM, 31.9 TB with 5W/12M/3Y and archive → 23.8 / 28.9 TB. NAS, 818.55 TB with 180d, 4W/12M/5Y, 90-day immutability and 15.87% growth over 5 years → 2,195.7 TB.

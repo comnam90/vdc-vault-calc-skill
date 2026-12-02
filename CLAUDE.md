@@ -32,7 +32,9 @@ claude --plugin-dir plugin                                              # try th
 
 ## Architecture
 
-Every command runs as a list of **targets** (`Target` in `vcalc.py`, built by `TARGETS[cmd](args)`; today always one). `main()` is a pipeline: check every target, build every payload, send every request, then `render()`. Nothing is printed until every request succeeds, so exit 3 leaves stdout empty. Each target carries its own `block_gen` (set from `--platform` today) and unrounded `figures`; rounding happens only in `render()`, via `round_figures()` and the workload's rounding rules.
+Every command runs as a list of **targets** (`Target` in `vcalc.py`): `TARGETS[cmd](args)` builds the primary, and `add_copies()` appends one target per `--copy`. `main()` is a pipeline: check every target, build every payload, send every request, then `render()`. Nothing is printed until every request succeeds, so exit 3 leaves stdout empty. Each target carries its own `args`, `block_gen` (from its platform) and unrounded `figures`; rounding happens only in `render()`, via `round_figures()` and the workload's rounding rules. Without `--copy`, errors and output are byte-for-byte what they were before copies existed (the golden tests guard this); with it, every line is labelled with its target.
+
+**Backup copy jobs** (`--copy "k=v,…"`) are independent runs, one per target. The tables under "backup copy jobs" in `vcalc.py` say, per source workload, which spec keys are allowed (`COPY_KEYS`), which are source data and rejected (`SOURCE_DATA_KEYS`), what is inherited (`COPY_INHERITS`), which engine sizes the copy (`COPY_ENGINE`), and the engine defaults omitted keys fall back to (`COPY_DEFAULTS`). Extend those tables to add copies to another workload.
 
 There are two workloads:
 - `vm` posts to `/VmAgent`. `build_vm` mirrors the payload the calculator's Vault VM/Agent tab sends.
@@ -43,7 +45,7 @@ Things that aren't obvious from a single file:
 - **The API has no Vault, platform or copy-job fields.**
   - Vault is a set of flags (`useVDV`, `objectStorage`, `isCapTierVDCV`, immutability).
   - Azure vs AWS is expressed only as `blockGenerationDays` (10 or 30).
-  - There's no copy mode. Backup copy jobs are sized as separate runs; the instructions for Claude are in SKILL.md.
+  - There's no copy mode in the public API. `--copy` sizes each backup copy job target as its own run and sums the totals.
 - **Validation is VBR's minimums, checked on the client before any API call.** The constants are at the top of `vcalc.py`:
   - Vault immutability at least 30 days, and Vault Archive immutability at least 180.
   - Archive move period at least 90 days.

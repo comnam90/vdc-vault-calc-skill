@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `vm --copy "k=v,..."` (repeatable) sizes backup copy job targets in the same command. Each copy is its own run with its own retention, GFS, immutability, platform and archive settings. It inherits the source's size, change, growth and forecast, plus compression unless `reduction` is set; omitted policy keys take the CLI defaults, not the primary's values. Every target is checked before any request, with errors prefixed by the target name. Output is one `target=<name> platform=<p> ...` line per target plus a `total` line, with matching JSON, `--points`, `--dry-run` and `--raw` forms. Output without `--copy` is unchanged.
+- The weekly live check now covers a VM job with a backup copy job to Vault + Vault Archive.
+
 ### Changed
 
 - `vm --archive --platform aws` now exits 2 with "Vault Archive needs an Azure-edition Vault performance tier" and makes no API call. VBR needs an Azure-edition Vault performance tier in front of Vault Archive, and the web UI hides archive for AWS.

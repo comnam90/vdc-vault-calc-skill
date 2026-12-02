@@ -24,7 +24,7 @@ ARCHIVE_MIN_MOVE = 90    # SOBR archive tier move (offload) period, days
 SCHEMA = """vcalc.py vm   --tb N [--change 1] [--reduction 50] [--days 30] [--weeks 0] [--months 0] [--years 0]
               [--immut 30] [--platform azure|aws]
               [--archive [--archive-days 90] [--archive-immut 180] [--standalone]]
-              [--growth 0 --forecast-years 0] [--window 8]
+              [--growth 0 --forecast-years 0] [--window 8] [--copy "k=v,..."]...
 vcalc.py nas  --tb N [--type nas|object] [--items-m =int(tb)] [--sources 1] [--change 0.5] [--reduction 10]
               [--days 30] [--weeks 0] [--months 0] [--years 0] [--immut 30] [--platform azure|aws]
               [--growth 0 --forecast-years 0] [--window 8]
@@ -40,7 +40,15 @@ rules (VBR minimums; higher is allowed): immut>=30 (vm+nas); days>=30 and >=immu
 rules (nas): no archive tier in Vault NAS; GFS weeks/months/years add to Vault storage.
 output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overhead_tb,
             puts_k_mo perf/arch (first month / steady state, thousands of PUTs)
-output nas: vault_tb (final), vault_tb_m1 (month 1), gfs_tb, puts_mo (month1/final)"""
+output nas: vault_tb (final), vault_tb_m1 (month 1), gfs_tb, puts_mo (month1/final)
+--copy (vm; repeatable): one backup copy job target each, named copy1, copy2, ...; each is
+  its own run, checked with the same rules. Keys: days weeks months years immut platform
+  reduction archive archive-days archive-immut standalone (archive/standalone take no value).
+  Inherited from the source: tb (after --source-unit), change, growth, forecast-years, and
+  reduction unless set. Omitted keys use CLI defaults, NOT the primary's (days 30, no GFS,
+  immut 30, platform azure, archive off, 90/180). Source-data or unknown keys: exit 2.
+  output: target=<name> platform=<p> <usual keys> per target, then total vault_tb (+archive_tb);
+  json {"targets":[...],"total":{...}}; --dry-run/--raw lines: target=<name> path=<endpoint> <json>"""
 
 
 class UsageError(Exception):
@@ -250,8 +258,10 @@ def summarise_nas(data):
 class Target:
     """One sized place backups land, and the one calculator request that sizes it.
 
-    The pipeline fills payload, body and figures (unrounded) in turn; rounding
-    happens only when output is rendered.
+    args holds the target's own settings (the CLI args for the primary, the
+    resolved copy spec for a copy). The pipeline fills payload, body and figures
+    (unrounded) in turn; rounding happens only when output is rendered. error is
+    a copy spec problem found before checking.
     """
     name: str
     path: str
@@ -260,6 +270,8 @@ class Target:
     figures_of: object  # fn(data) -> unrounded figures
     rounding: dict
     block_gen: int
+    args: object = None
+    error: str = None
     payload: dict = None
     body: dict = None
     figures: dict = None
@@ -269,46 +281,172 @@ class Target:
         return (self.body or {}).get("data") or {}
 
 
+# Engines: the calculator request that sizes a target, by name.
+ENGINES = {
+    "vm": ("/VmAgent", validate_vm, build_vm, figures_vm, VM_ROUNDING),
+    "nas": ("/Unstructured", validate_nas, build_nas, figures_nas, NAS_ROUNDING),
+}
+
+
+def engine_target(name, engine, args, block_gen=None):
+    """A target sized by engine; block_gen defaults to VBR's for args.platform."""
+    path, validate, build, figures_of, rounding = ENGINES[engine]
+    if block_gen is None:
+        block_gen = platform_block_gen(args)
+    return Target(name, path, validate, build, figures_of, rounding, block_gen, args=args)
+
+
 def targets_vm(a):
-    return [Target("vault", "/VmAgent", validate_vm, build_vm, figures_vm, VM_ROUNDING,
-                   block_gen=platform_block_gen(a))]
+    return [engine_target("primary", "vm", a)]
 
 
 def targets_nas(a):
-    return [Target("vault", "/Unstructured", validate_nas, build_nas, figures_nas, NAS_ROUNDING,
-                   block_gen=platform_block_gen(a))]
+    return [engine_target("primary", "nas", a)]
 
 
 TARGETS = {"vm": targets_vm, "nas": targets_nas}
 
 
-def check(a, targets):
-    """Check every target before any request; raise one UsageError listing all problems."""
-    errs = []
-    for t in targets:
-        try:
-            t.validate(a)
-        except UsageError as e:
-            if str(e) not in errs:
-                errs.append(str(e))
+# ---------- backup copy jobs (--copy) ----------
+# Each --copy "k=v,..." adds a target sized by its own independent run. A copy
+# inherits its source's source data (and compression unless the spec sets
+# `reduction`); every other policy key falls back to the copy engine's CLI
+# default, never to the source's value. Per source workload, the tables below
+# say which spec keys are allowed, what is inherited and which engine sizes it.
+
+FLAG = "flag"  # spec key that takes no value
+POLICY_KEYS = {"days": int, "weeks": int, "months": int, "years": int, "immut": int,
+               "platform": tuple(BLOCK_GEN), "reduction": float}
+ARCHIVE_KEYS = {"archive": FLAG, "archive-days": int, "archive-immut": int, "standalone": FLAG}
+COPY_KEYS = {"vm": {**POLICY_KEYS, **ARCHIVE_KEYS}}
+# Source data: always inherited, never settable in a spec (CLI key names).
+SOURCE_DATA_KEYS = {"vm": ("tb", "source-unit", "change", "growth", "forecast-years")}
+COPY_INHERITS = {"vm": ("tb", "change", "growth", "forecast_years", "reduction")}
+COPY_ENGINE = {"vm": "vm"}  # source workload -> engine that sizes its copies
+# CLI defaults of each copy engine, for the policy keys a spec omits.
+COPY_DEFAULTS = {
+    "vm": {"days": 30, "weeks": 0, "months": 0, "years": 0, "immut": 30, "platform": "azure",
+           "archive": False, "archive_days": 90, "archive_immut": 180, "standalone": False,
+           "window": 8},
+}
+
+
+def parse_copy(spec, workload):
+    """Parse a copy spec into {dest: value}. Raises UsageError naming the bad key."""
+    allowed = COPY_KEYS[workload]
+    out, errs = {}, []
+    for item in (s.strip() for s in spec.split(",")):
+        if not item:
+            continue
+        key, eq, raw = (s.strip() for s in item.partition("="))
+        kind = allowed.get(key)
+        dest = key.replace("-", "_")
+        if kind is None:
+            if key in SOURCE_DATA_KEYS[workload]:
+                errs.append(f"{key} is source data, which a copy always inherits from its source")
+            else:
+                errs.append(f"unknown copy key '{key}' (allowed: {', '.join(allowed)})")
+        elif dest in out:
+            errs.append(f"{key} is set twice")
+        elif kind == FLAG:
+            if eq:
+                errs.append(f"{key} is a flag and takes no value")
+            else:
+                out[dest] = True
+        elif not eq:
+            errs.append(f"{key} needs a value ({key}=...)")
+        elif isinstance(kind, tuple):
+            if raw in kind:
+                out[dest] = raw
+            else:
+                errs.append(f"{key} must be one of {'|'.join(kind)}, got '{raw}'")
+        else:
+            try:
+                out[dest] = kind(raw)
+            except ValueError:
+                errs.append(f"{key} must be {'an integer' if kind is int else 'a number'}, got '{raw}'")
     if errs:
         raise UsageError("; ".join(errs))
+    return out
 
 
-def render(a, targets):
-    """Format the finished targets as output lines (the only stage that rounds)."""
-    if len(targets) != 1:
-        raise NotImplementedError("output for more than one target is not defined yet")
-    t = targets[0]
+def copy_args(a, spec):
+    """The copy's own args: engine defaults, then inherited source data, then the spec."""
+    engine = COPY_ENGINE[a.cmd]
+    c = argparse.Namespace(**COPY_DEFAULTS[engine])
+    for k in COPY_INHERITS[a.cmd]:
+        setattr(c, k, getattr(a, k))
+    for k, v in parse_copy(spec, a.cmd).items():
+        setattr(c, k, v)
+    c.points = a.points
+    return c
+
+
+def add_copies(a, targets):
+    """Append one target per --copy, named copy1, copy2, ... in declaration order."""
+    for i, spec in enumerate(getattr(a, "copy", None) or [], 1):
+        name = f"copy{i}"
+        try:
+            targets.append(engine_target(name, COPY_ENGINE[a.cmd], copy_args(a, spec)))
+        except UsageError as e:
+            path = ENGINES[COPY_ENGINE[a.cmd]][0]
+            targets.append(Target(name, path, None, None, None, {}, None, error=str(e)))
+    return targets
+
+
+def check(targets, labelled):
+    """Check every target before any request; raise one UsageError listing all problems.
+
+    labelled (copies declared): one line per failing target, prefixed '<target>: '.
+    Otherwise the problems are joined on one line, as before copies existed.
+    """
+    errs = []
+    for t in targets:
+        msgs = [t.error] if t.error else []
+        if t.validate:
+            try:
+                t.validate(t.args)
+            except UsageError as e:
+                msgs.append(str(e))
+        if msgs:
+            errs.append(f"{t.name}: " + "; ".join(msgs) if labelled else "; ".join(msgs))
+    if errs:
+        raise UsageError(("\n" if labelled else "; ").join(dict.fromkeys(errs)))
+
+
+def _target_json(a, t):
     s = round_figures(t.figures, t.rounding)
-    if a.format == "json":
-        if a.points:
-            s["points"] = compact_points(t.data.get("restorePoints"))[:-1]
-        return [json.dumps(s, separators=(",", ":"))]
-    lines = [fmt_text(s)]
     if a.points:
-        lines += compact_points(t.data.get("restorePoints"))
-    return lines
+        s["points"] = compact_points(t.data.get("restorePoints"))[:-1]
+    return s
+
+
+def render(a, targets, labelled):
+    """Format the finished targets as output lines (the only stage that rounds)."""
+    if not labelled:
+        t = targets[0]
+        if a.format == "json":
+            return [json.dumps(_target_json(a, t), separators=(",", ":"))]
+        lines = [fmt_text(round_figures(t.figures, t.rounding))]
+        if a.points:
+            lines += compact_points(t.data.get("restorePoints"))
+        return lines
+    total = {"vault_tb": _r(sum(t.figures["vault_tb"] for t in targets))}
+    if any(getattr(t.args, "archive", False) for t in targets):
+        total["archive_tb"] = _r(sum(t.figures.get("archive_tb", 0) for t in targets))
+    if a.format == "json":
+        docs = [{"target": t.name, "platform": t.args.platform, **_target_json(a, t)} for t in targets]
+        return [json.dumps({"targets": docs, "total": total}, separators=(",", ":"))]
+    lines, legend = [], []
+    for t in targets:
+        s = round_figures(t.figures, t.rounding)
+        lines.append(f"target={t.name} platform={t.args.platform} {fmt_text(s)}")
+        if a.points:
+            *tiers, legend = compact_points(t.data.get("restorePoints"))
+            lines += tiers
+            legend = [legend]
+    lines.append("total " + fmt_text(total))
+    return lines + legend
 
 
 # ---------- HTTP / output ----------
@@ -382,6 +520,8 @@ def parser():
     vm.add_argument("--archive-days", type=int, default=90, help="move to archive after N days (>=90)")
     vm.add_argument("--archive-immut", type=int, default=180, help="Vault Archive immutability days (>=180)")
     vm.add_argument("--standalone", action="store_true", help="standalone (full) archives")
+    vm.add_argument("--copy", action="append", metavar="K=V,...",
+                    help="add a backup copy job target (repeatable); see schema")
     nas = sub.add_parser("nas", help="NAS/Object -> Vault")
     _add_common(nas)
     nas.add_argument("--type", choices=["nas", "object"], default="nas")
@@ -402,16 +542,24 @@ def main(argv=None):
         return 0
     # Pipeline: check every target, build every payload, send every request,
     # then format. Nothing reaches stdout until every request has succeeded.
-    targets = TARGETS[a.cmd](a)
+    # With --copy every target is labelled in errors and output; without it,
+    # output is exactly as it was before copies existed.
+    labelled = bool(getattr(a, "copy", None))
+    targets = add_copies(a, TARGETS[a.cmd](a))
     try:
-        check(a, targets)
+        check(targets, labelled)
     except UsageError as e:
-        print(f"error: {e}", file=sys.stderr)
+        for line in str(e).splitlines():
+            print(f"error: {line}", file=sys.stderr)
         return 2
     for t in targets:
-        t.payload = t.build(a, t.block_gen)
+        t.payload = t.build(t.args, t.block_gen)
+
+    def label(t):
+        return f"target={t.name} path={t.path} " if labelled else ""
+
     if a.dry_run:
-        print("\n".join(json.dumps(t.payload, separators=(",", ":")) for t in targets))
+        print("\n".join(label(t) + json.dumps(t.payload, separators=(",", ":")) for t in targets))
         return 0
     try:
         for t in targets:
@@ -420,11 +568,11 @@ def main(argv=None):
         print(f"error: {e}", file=sys.stderr)
         return 3
     if a.raw:
-        print("\n".join(json.dumps(t.body, separators=(",", ":")) for t in targets))
+        print("\n".join(label(t) + json.dumps(t.body, separators=(",", ":")) for t in targets))
         return 0
     for t in targets:
         t.figures = t.figures_of(t.data)
-    print("\n".join(render(a, targets)))
+    print("\n".join(render(a, targets, labelled)))
     return 0
 
 

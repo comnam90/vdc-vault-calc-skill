@@ -6,7 +6,7 @@ allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py *)
 
 # VDC Vault calculator
 
-This skill runs the official Veeam calculator; it does not give general sizing or architecture advice. Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py` (Python 3, stdlib only). It calls the public calculator API (https://calculator.veeam.com/vse/api) and prints **one line**. Do not call the API directly or use `--raw` unless debugging; raw responses are ~8 KB.
+This skill runs the official Veeam calculator; it does not give general sizing or architecture advice. Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py` (Python 3, stdlib only). It calls the public calculator API (https://calculator.veeam.com/vse/api) and prints **one line** (one per target with `--copy`). Do not call the API directly or use `--raw` unless debugging; raw responses are ~8 KB.
 
 ## Pick the command
 - VMs, physical/agent backups → `vm`
@@ -32,17 +32,19 @@ These are minimums VBR enforces; the user can choose higher values.
 - NAS/Object has no Vault Archive option; GFS points add to Vault storage (`gfs_tb`).
 - If the user doesn't specify a value, use the defaults and say which ones you assumed.
 
-## Backup copy jobs (one run per target)
-A backup copy job to a second Vault (e.g. another region) is sized as **its own run**. The calculator has no copy mode.
-- **Inherit from the source job:** `--tb`, `--change`, `--reduction`, `--growth`, `--forecast-years`, plus `--type`/`--items-m`/`--sources` for nas.
-- **Override only what the copy specifies:** `--days`, `--weeks/--months/--years`, `--immut`, `--archive*`, `--platform`. Policy settings the user doesn't give for the copy fall back to the CLI defaults, not to the source job's values. Say so if it matters, e.g. the copy has no GFS unless asked.
-- The copy's retention must still pass the Vault rules (days ≥ 30 and ≥ immut). Archive is usually set on the long-term copy, not the short-term primary.
-- Report each target separately, then give the total.
+## Backup copy jobs (`--copy`, vm)
+Add one `--copy "k=v,..."` per backup copy job target (another region, a long-term copy). The CLI sizes each target as its own run, checks the Vault rules for each, and prints one `target=` line per target plus a `total` line. Report each target, then the total.
+- **Keys:** `days weeks months years immut platform reduction archive archive-days archive-immut standalone` (`archive`, `standalone` take no value).
+- **Inherited:** size, change, growth and forecast always; `reduction` unless set. Don't pass them in the spec.
+- **Everything else the copy omits takes the CLI default, not the primary's value** (days 30, no GFS, immut 30, azure). Say so if it matters. Archive usually goes on the long-term copy.
+- **Primary not on Vault** (e.g. on-prem): there's no flag. Run a plain command with the copy's policy.
 
-Example: a VM job to AU East for 30 days, copied to AU Southeast with 30 days, 4 weeks, 12 months and 1 year of retention:
+Example: a 30-day VM job, copied to a second Vault with 4 weeks, 12 months and 1 year:
 ```bash
-python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py vm --tb 20 --change 2 --growth 10 --forecast-years 3                                   # AU East
-python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py vm --tb 20 --change 2 --growth 10 --forecast-years 3 --weeks 4 --months 12 --years 1   # AU Southeast (copy)
+python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py vm --tb 20 --change 2 --copy "weeks=4,months=12,years=1"
+# target=primary platform=azure vault_tb=18.8 archive_tb=0.0 immut_overhead_tb=2.0 ...
+# target=copy1 platform=azure vault_tb=29.8 archive_tb=0.0 immut_overhead_tb=2.0 ...
+# total vault_tb=48.6
 ```
 
 ## Reading the output
