@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `vm --copy "k=v,..."` (repeatable) sizes backup copy job targets in the same command. Each copy is its own run with its own retention, GFS, immutability, platform and archive settings. It inherits the source's size, change, growth and forecast, plus compression unless `reduction` is set; omitted policy keys take the CLI defaults, not the primary's values. Every target is checked before any request, with errors prefixed by the target name. Output is one `target=<name> platform=<p> ...` line per target plus a `total` line, with matching JSON, `--points`, `--dry-run` and `--raw` forms. Output without `--copy` is unchanged.
+- `nas --copy "k=v,..."` sizes NAS/Object backup copy job targets the same way, each as its own NAS/Object run checked with the NAS rules. A NAS copy also inherits the source's `type`, `items-m` and `sources`. NAS has no Vault Archive, so archive keys in a `nas` copy spec exit 2.
 - The weekly live check now covers a VM job with a backup copy job to Vault + Vault Archive.
 
 ### Changed

@@ -41,14 +41,15 @@ archive(12pts,28.89TB): M3x0.8* ... M12/Y1x2.87* Y2x2.87* Y3x15.95*
 
 ## Backup copy jobs (`--copy`)
 Each `--copy "k=v,..."` adds one target, named `copy1`, `copy2` and so on in the order given. The primary is `primary`.
-- **Independent runs.** Every target is its own VM request with its own policy and platform, so a copy to AWS uses AWS block generation (30 days) even when the primary is on Azure.
-- **Inherited from the source (source data):** `--tb` after `--source-unit` conversion, `--change`, `--growth`, `--forecast-years`. Setting any of them, or `source-unit`, in a spec is rejected: a copy always protects the same data.
+- **Independent runs.** Every target is its own request to the source's engine (a `vm` copy is a VM request, a `nas` copy is a NAS/Object request) with its own policy and platform, so a copy to AWS uses AWS block generation (30 days) even when the primary is on Azure.
+- **Inherited from the source (source data):** `--tb` after `--source-unit` conversion, `--change`, `--growth`, `--forecast-years`, and for `nas` also `--type`, `--items-m` and `--sources` (when `--items-m` is omitted, both targets default to int(tb)). Setting any of them, or `source-unit`, in a spec is rejected: a copy always protects the same data.
+- **NAS copies have no archive.** Vault NAS/Object has no Vault Archive, so `archive`, `archive-days`, `archive-immut` and `standalone` in a `nas` spec exit 2. NAS targets have no `--points`, as for `nas` today.
 - **Compression:** `reduction` is inherited unless the spec sets it, because a BCJ can change compression.
 - **Everything else** falls back to the CLI default, not the primary's value: days 30, no GFS, immut 30, platform azure, archive off, archive-days 90, archive-immut 180, not standalone. The backup window is the default 8 hours; it doesn't affect storage or PUTs (`--window` 2 to 24 all give 23.0 for 31.9 TiB, checked 2026-12-02).
-- **Checking:** every target is checked with the `vm` rules before any request. Each failing target prints one `error: <target>: ...` line, and the command exits 2. If any request fails, it exits 3 and prints no target or total lines.
+- **Checking:** every target is checked with its engine's rules (`vm` or `nas`) before any request. Each failing target prints one `error: <target>: ...` line, and the command exits 2. If any request fails, it exits 3 and prints no target or total lines.
 - **Total:** `total vault_tb=... archive_tb=...` sums the unrounded figures, then rounds to 0.1, so it can differ by 0.1 from adding the rounded lines. `archive_tb` appears only when some target has archive. PUTs and overhead aren't totalled.
 - **Other formats:** `--format json` gives `{"targets":[{"target":...,"platform":...,...}],"total":{...}}`. `--points` prints each target's line followed by its tiers, then the total, then the legend once. `--dry-run` and `--raw` print one `target=<name> path=<endpoint> <json>` line per request.
-- **Example** (checked against the live API on 2026-12-02): `vm --tb 31.9 --copy "weeks=5,months=12,years=3,archive"` gives `primary` 23.0, `copy1` 23.8 / 28.9 (the same as the archive example above), and `total vault_tb=46.7 archive_tb=28.9`.
+- **Example** (checked against the live API on 2026-12-02): `vm --tb 31.9 --copy "weeks=5,months=12,years=3,archive"` gives `primary` 23.0, `copy1` 23.8 / 28.9 (the same as the archive example above), and `total vault_tb=46.7 archive_tb=28.9`. `nas --tb 50 --copy "months=12,platform=aws"` gives `primary` 60.8, `copy1` 78.8 (`gfs_tb=13.5`), and `total vault_tb=139.5`.
 
 ## Where things are in a `--raw` response
 `--raw` prints about 8 KB (VM) or 4 KB (NAS). Pull out only these paths:
