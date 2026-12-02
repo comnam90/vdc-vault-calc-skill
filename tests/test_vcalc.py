@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(__file__)
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "skills", "vdc-vault-calc", "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "plugin", "skills", "vdc-vault-calc", "scripts"))
 import vcalc  # noqa: E402
 
 

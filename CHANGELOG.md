@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.1] - 2026-12-02
+
+### Changed
+
+- The installable plugin now lives in the repository's `plugin/` folder, and the marketplace points to `./plugin`. The install commands are unchanged, and the skill's behaviour and output are unchanged.
+
+### Added
+
+- Contributor tooling. None of this is part of the installed plugin:
+  - the `veeam-kb` MCP server for official Veeam documentation (`.mcp.json`) and its `veeam-knowledge-service` skill;
+  - a domain glossary (`GLOSSARY.md`);
+  - agent docs for the issue tracker, triage labels and domain docs (`docs/agents/`).
+
+## [0.1.0] - 2026-11-16
+
+### Added
+
+- The `vdc-vault-calc` skill. It drives the official Veeam calculator to size Veeam Data Cloud Vault and Vault Archive storage, in TiB.
+- `vcalc.py`, a token-efficient CLI with three commands:
+  - `vm`: VM/Agent backups to Vault, with optional Vault Archive.
+  - `nas`: NAS and object storage backups to Vault.
+  - `schema`: a compact reference of every flag and rule.
+- Checks on the client, before any API call, for the minimums VBR enforces:
+  - Vault immutability of at least 30 days.
+  - Vault Archive immutability of at least 180 days.
+  - An archive move period of at least 90 days.
+  - Enough GFS points for Vault Archive.
+- Source sizes are read as TiB by default, and `--source-unit tb` converts decimal TB.
+- Output options: `--points`, `--raw`, `--format json` and `--dry-run`.
+- Exit codes: 0 for ok, 2 for usage or validation errors, 3 for API or network errors.
+- Guidance for sizing backup copy jobs as separate runs.
+- Plugin and marketplace manifests, so the repository installs as a Claude Code plugin.
+
+[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/comnam90/vdc-vault-calc-skill/releases/tag/v0.1.0

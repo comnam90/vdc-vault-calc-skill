@@ -11,6 +11,10 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
+- **Create several issues**:
+  1. Write one body file per issue, with the title on the first line.
+  2. Run one `gh issue create --title "$(head -1 f)" --body "$(tail -n +2 f)"` per file and record the number each one prints.
+  3. Before wiring sub-issues or blocking, check every created issue's title against its body.
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
