@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""vcalc - token-efficient CLI for Veeam calculator Vault sizing (VM/Agent, NAS/Object).
+"""vcalc - token-efficient CLI for Veeam calculator Vault sizing (VM/Agent, NAS/Object, VB for Azure/AWS).
 
 Calls https://calculator.veeam.com/vse/api (no auth). Python 3 stdlib only.
 Exit codes: 0 ok, 2 usage/validation, 3 API/network error.
@@ -28,6 +28,9 @@ SCHEMA = """vcalc.py vm   --tb N [--change 1] [--reduction 50] [--days 30] [--we
 vcalc.py nas  --tb N [--type nas|object] [--items-m =int(tb)] [--sources 1] [--change 0.5] [--reduction 10]
               [--days 30] [--weeks 0] [--months 0] [--years 0] [--immut 30] [--platform azure|aws]
               [--growth 0 --forecast-years 0] [--window 8] [--copy "k=v,..."]...
+vcalc.py cloud --platform azure|aws --tb N [--change 1] [--reduction 50] [--days 30] [--weeks 0]
+              [--months 0] [--years 0] [--immut =days] [--growth 0 --forecast-years 0]
+              (VB for Azure / VB for AWS VM backups straight to Vault; --platform required)
 common: --format text|json  --points (vm only; restore point list)  --raw  --dry-run
 units: all *_tb outputs are TiB (Vault bills in TiB; the API is binary but labels it "TB").
   --tb is TiB by default (VBR reports binary). Add --source-unit tb for decimal TB
@@ -38,9 +41,13 @@ rules (VBR minimums; higher is allowed): immut>=30 (vm+nas); days>=30 and >=immu
   needs an Azure-edition Vault performance tier).
   --platform sets block generation: azure=10d, aws=30d.
 rules (nas): no archive tier in Vault NAS; GFS weeks/months/years add to Vault storage.
+rules (cloud): immut>=30, days>=30; immut may exceed days. change>=0.1 (the calculator
+  reads 0 as 1% and scales the result down below 0.1%). No --archive: use a VBR copy job.
+  Block generation is the appliance's, applied by the calculator: azure=10d, aws=25d.
 output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overhead_tb,
             puts_k_mo perf/arch (first month / steady state, thousands of PUTs)
 output nas: vault_tb (final), vault_tb_m1 (month 1), gfs_tb, puts_mo (month1/final)
+output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutability), platform
 --copy (vm, nas; repeatable): one backup copy job target each, named copy1, copy2, ...; each
   is its own run of the source's engine, checked with its rules. Keys: days weeks months years
   immut platform reduction; vm also archive archive-days archive-immut standalone
@@ -309,6 +316,91 @@ def targets_nas(a):
 TARGETS = {"vm": targets_vm, "nas": targets_nas}
 
 
+# ---------- cloud (VB for Azure / VB for AWS VM backups -> Vault) ----------
+# /PublicCloud is the official VB for Azure/AWS calculator. Request keys are
+# PascalCase and must be exact: the endpoint validates nothing and silently
+# drops misspelled keys. It applies the appliance's block generation itself.
+
+CLOUD_TYPE = {"azure": 0, "aws": 1}         # Google (2) is never sent
+CLOUD_BLOCK_GEN = {"azure": 10, "aws": 25}  # appliance block generation (informational)
+CLOUD_MIN_CHANGE = 0.1  # below this the calculator scales the whole result down
+
+
+def validate_cloud(a):
+    errs = []
+    if a.tb <= 0:
+        errs.append("--tb must be > 0")
+    if a.change < CLOUD_MIN_CHANGE:
+        errs.append(f"--change must be >= {CLOUD_MIN_CHANGE}: the calculator reads 0 as 1% and "
+                    f"scales the whole result down below {CLOUD_MIN_CHANGE}%")
+    if a.immut < VAULT_MIN_IMMUT:
+        errs.append(f"--immut must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
+    if a.days < 30:
+        errs.append("--days must be >= 30 for Vault")
+    if a.archive:
+        errs.append('cloud has no Vault Archive; the only route is a VBR backup copy job: '
+                    'use --copy "...,archive"')
+    if a.points:
+        errs.append("--points is not supported for cloud yet")
+    if errs:
+        raise UsageError("; ".join(errs))
+
+
+def build_cloud(a, block_gen=None):
+    """/PublicCloud payload. block_gen is ignored: the endpoint applies the appliance's own."""
+    return {
+        "Type": CLOUD_TYPE[a.platform],
+        "VmSourceTb": a.tb, "VmChangeRatePercent": a.change, "CompressionPercent": a.reduction,
+        "VmObjectRetention": {"Days": a.days,
+                              "Gfs": {"Weeks": a.weeks, "Months": a.months, "Years": a.years}},
+        "Immutability": True, "VmImmutabilityDays": a.immut,
+        "GrowthRatePercent": a.growth, "GrowthRateScopeYears": a.forecast_years,
+    }
+
+
+CLOUD_ROUNDING = {"platform": _keep}
+
+
+def figures_cloud(data, platform):
+    """Unrounded cloud figures: the VM object (backup) tier, which is the Vault figure."""
+    obj = ((data.get("vmResults") or {}).get("objectRes")) or {}
+    return {"vault_tb": float(obj.get("capacityTB") or 0), "platform": platform}
+
+
+def targets_cloud(a):
+    if a.immut is None:  # like the web UI, immutability defaults to retention
+        a.immut = a.days
+    return [Target("primary", "/PublicCloud", validate_cloud, build_cloud,
+                   lambda data: figures_cloud(data, a.platform), CLOUD_ROUNDING,
+                   block_gen=CLOUD_BLOCK_GEN[a.platform], args=a)]
+
+
+TARGETS["cloud"] = targets_cloud
+
+
+def _add_cloud(sub):
+    p = sub.add_parser("cloud", help="VB for Azure / VB for AWS VM backups -> Vault")
+    p.add_argument("--platform", choices=list(CLOUD_TYPE), required=True)
+    p.add_argument("--tb", type=float, required=True, help="source data size (TiB unless --source-unit tb)")
+    p.add_argument("--source-unit", choices=["tib", "tb"], default="tib",
+                   help="unit of --tb; tb (decimal) is converted to TiB before sizing")
+    p.add_argument("--change", type=float, default=1, help="daily change %% (>= 0.1)")
+    p.add_argument("--reduction", type=float, default=50, help="compress by %%")
+    p.add_argument("--days", type=int, default=30)
+    p.add_argument("--weeks", type=int, default=0)
+    p.add_argument("--months", type=int, default=0)
+    p.add_argument("--years", type=int, default=0)
+    p.add_argument("--immut", type=int, help="immutability days (default --days; may exceed it)")
+    p.add_argument("--growth", type=float, default=0, help="annual growth %%")
+    p.add_argument("--forecast-years", type=int, default=0)
+    p.add_argument("--archive", action="store_true", help=argparse.SUPPRESS)  # rejected
+    p.add_argument("--format", choices=["text", "json"], default="text")
+    p.add_argument("--points", action="store_true", help=argparse.SUPPRESS)  # not supported yet
+    p.add_argument("--raw", action="store_true")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--base-url")
+
+
 # ---------- backup copy jobs (--copy) ----------
 # Each --copy "k=v,..." adds a target sized by its own independent run. A copy
 # inherits its source's source data (and compression unless the spec sets
@@ -545,6 +637,7 @@ def parser():
     nas.add_argument("--reduction", type=float, default=10, help="compress by %%")
     nas.add_argument("--copy", action="append", metavar="K=V,...",
                      help="add a backup copy job target (repeatable); see schema")
+    _add_cloud(sub)
     sub.add_parser("schema", help="print compact flag/rule reference")
     return ap
 

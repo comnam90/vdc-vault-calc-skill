@@ -18,6 +18,14 @@ Read this when the user asks *why* a number is what it is, or before using `--po
 - **`gfs_tb`** = the weekly, monthly and yearly share of `vault_tb`.
 - **`puts_mo`** = raw PUT counts per month (month 1 / final). Unlike VM, these are *not* thousands.
 
+**Cloud (VB for Azure / VB for AWS VM backups to Vault)**
+- **`vault_tb`** is the VM object (backup) tier from the official VB for Azure/AWS calculator (`/PublicCloud`), including the immutability overhead. No calculator models Vault for these products directly, so say once where the figure comes from.
+- **Block generation is the appliance's**, which the calculator applies itself and can't be overridden: Azure 10 days, AWS 25. VBR writing to Vault uses 10/30 instead (the `vm` and `nas` commands, and a VBR backup copy job of these backups). That's why `cloud --platform aws` sizes a little smaller than `vm --platform aws` for the same policy. For 31.9 TiB, 5W/12M/3Y: `cloud` gives Azure 37.5 and AWS 39.9 TiB, while `vm` gives 37.5 and 40.7.
+- **Immutability** is always on. `--immut` defaults to `--days`, as in the web UI. Above `--days`, each extra day of immutability adds one daily increment, as if retention were that long.
+- **No Vault Archive.** The only route is a VBR backup copy job to a SOBR of Azure-edition Vault plus Vault Archive.
+- **Change floor.** As of 2026-12-02 the calculator reads `--change 0` as 1% (identical figures), and below 0.1% it scales the whole result down: 10 TiB at 0.05% gives 2.6 TiB, less than one 5 TiB full. From 0.1% up it's linear. The CLI rejects `--change` below 0.1. The VM calculator (`/VmAgent`) behaves the same way.
+- **Not used:** the response's monthly capacity fields, which don't apply AWS's 25-day block generation, and `snapResults` (snapshot storage, out of scope).
+
 ## What moves the numbers
 - **One full backup per tier.** The oldest point in each tier holds a whole full: 15.95 TB for 31.9 TB at 50% reduction. The other GFS points only hold changed blocks: 0.8 TB for a monthly and 2.87 TB for a yearly in the example below. Adding GFS points grows storage roughly linearly; adding a tier adds another full.
 - **Platform.** AWS's 30-day block generation triples the immutability overhead compared with Azure's 10 days. For 31.9 TB with 30 days: Azure 23.0 TB, AWS 26.2 TB. The GFS and archive example below runs on Azure only (see Archive tier).
@@ -52,7 +60,7 @@ Each `--copy "k=v,..."` adds one target, named `copy1`, `copy2` and so on in the
 - **Example** (checked against the live API on 2026-12-02): `vm --tb 31.9 --copy "weeks=5,months=12,years=3,archive"` gives `primary` 23.0, `copy1` 23.8 / 28.9 (the same as the archive example above), and `total vault_tb=46.7 archive_tb=28.9`. `nas --tb 50 --copy "months=12,platform=aws"` gives `primary` 60.8, `copy1` 78.8 (`gfs_tb=13.5`), and `total vault_tb=139.5`.
 
 ## Where things are in a `--raw` response
-`--raw` prints about 8 KB (VM) or 4 KB (NAS). Pull out only these paths:
+`--raw` prints about 8 KB (VM), 4 KB (NAS) or 2 KB (cloud). Pull out only these paths:
 
 | Workload | Path | Meaning |
 |---|---|---|
@@ -65,6 +73,7 @@ Each `--copy "k=v,..."` adds one target, named `copy1`, `copy2` and so on in the
 | NAS | `data.primaryRepo.arraySizing` | `incrementTB`, `blockgenOverheadTB`, `weeklyTB`/`monthlyTB`/`yearlyTB` (per point), `capacityGfsTB` |
 | NAS | `data.helper.projectedSourceDataTB` | source size after growth |
 | NAS | `data.proxy`, `cacheRepo`, `repoGtw`, `proxySizing` | compute sizing only, not storage |
+| cloud | `data.vmResults.objectRes.capacityTB` | `vault_tb` |
 
 Errors come back as `{success:false, messages:[...]}` or as `errors{field:[msg]}` with HTTP 400. The CLI flattens both to one line.
 
