@@ -17,6 +17,8 @@ Then ask something like *"How much Vault do I need for 40 TiB of VMs with 30 day
 
 Requires Python 3 (standard library only) and outbound HTTPS to `calculator.veeam.com`.
 
+**Windows:** Python isn't installed by default, so install Python 3 first (for example from [python.org](https://www.python.org/downloads/windows/)). The skill tries `python3`, then `py -3`, then `python`, so the python.org launcher works without extra setup.
+
 ## Use the CLI directly
 
 ```bash

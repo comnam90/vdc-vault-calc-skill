@@ -35,8 +35,10 @@ class TestSkillFile(unittest.TestCase):
         self.assertLessEqual(len(self.text.splitlines()), SKILL_MAX_LINES)
 
     def test_allowed_tools_covers_the_script(self):
-        # a mismatch means a permission prompt on every run
-        self.assertIn(f"allowed-tools: Bash(python3 {SCRIPT_REF} *)", self.frontmatter)
+        # a mismatch means a permission prompt on every run; py -3 and python are the Windows fallbacks
+        for launcher in ("python3", "py -3", "python"):
+            with self.subTest(launcher=launcher):
+                self.assertIn(f"Bash({launcher} {SCRIPT_REF} *)", self.frontmatter)
 
     def test_body_runs_the_script_by_the_allowed_path(self):
         body = self.text.split("---", 2)[2]

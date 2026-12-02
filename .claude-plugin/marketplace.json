@@ -9,7 +9,7 @@
     {
       "name": "vdc-vault-calc",
       "source": "./plugin",
-      "description": "Drive the official Veeam calculator for Veeam Data Cloud Vault / Vault Archive storage figures."
+      "description": "Drive the official Veeam calculator for Veeam Data Cloud Vault / Vault Archive storage figures. Requires Python 3 (install it first on Windows)."
     }
   ]
 }
