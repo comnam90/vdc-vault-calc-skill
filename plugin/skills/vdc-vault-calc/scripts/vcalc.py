@@ -61,7 +61,8 @@ output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutabil
   type, items-m, sources), and reduction unless set. Omitted keys use CLI defaults, NOT the
   primary's (days 30, no GFS, immut 30, platform azure, archive off, 90/180). Source-data or
   unknown keys: exit 2.
-  output: target=<name> platform=<p> <usual keys> per target, then total vault_tb (+archive_tb);
+  output: target=<name> platform=<p> <usual keys> per target (platform not repeated: a cloud
+  primary line is target=primary platform=<p> vault_tb=...), then total vault_tb (+archive_tb);
   json {"targets":[...],"total":{...}}; --dry-run/--raw lines: target=<name> path=<endpoint> <json>
   (cloud --points: the primary's /VmAgent points request gets its own line; copies add none)."""
 

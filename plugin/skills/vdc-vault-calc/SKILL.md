@@ -51,10 +51,10 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py vm --tb 20 --change 2 --copy "weeks
 | key | meaning |
 |---|---|
 | `vault_tb` | Vault storage required (the UI's headline "Storage required") |
-| `archive_tb` | Vault Archive storage (vm, with `--archive`) |
+| `archive_tb` | Vault Archive storage (vm `--archive`, or a vm/cloud copy with `archive`) |
 | `immut_overhead_tb` | Immutability overhead, already included in `vault_tb` (`capacity_tb`: capacity tier, only if present) |
 | `vault_tb_m1` | NAS: month-1 storage; `vault_tb` is steady state |
 | `puts_*` | API PUTs per month as first/steady (vm in thousands) |
-| `platform` | cloud: the platform sized (`cloud` prints no overhead or PUTs) |
+| `platform` | the platform sized (cloud, and every `target=` line); the `cloud` primary prints no overhead or PUTs |
 
 For how each number is calculated, what drives it, how to read `--points` and `--raw`, and known limits, read `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when the user asks *why*, or before using `--points` or `--raw`. Round results to 0.1, matching the UI. **Units: Vault is purchased and metered in TiB, and every `*_tb` output is TiB.** Report results as TiB. `--tb` is taken as TiB, which is what VBR and Veeam ONE report even though they label it "TB". If the source figure is decimal TB (NAS array, storage vendor, cloud console, customer spreadsheet), add `--source-unit tb` and the CLI converts it. If you're unsure which unit the user's figure is in, ask: it changes the result by about 10%. Don't do the arithmetic yourself. Details are in `${CLAUDE_SKILL_DIR}/reference.md`. Add `--points` (vm, cloud) only if the user asks how restore points are laid out. It prints one compact line per tier, and `*` means immutable. Use `--format json` if you need to parse the result. Exit 3 is an API or network error: report it, don't guess numbers.
