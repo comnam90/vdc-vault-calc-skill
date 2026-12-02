@@ -32,7 +32,9 @@ claude --plugin-dir plugin                                              # try th
 
 ## Architecture
 
-There are two workloads, and each one is a `(validate, build, path, summarise)` tuple wired up in `main()`:
+Every command runs as a list of **targets** (`Target` in `vcalc.py`, built by `TARGETS[cmd](args)`; today always one). `main()` is a pipeline: check every target, build every payload, send every request, then `render()`. Nothing is printed until every request succeeds, so exit 3 leaves stdout empty. Each target carries its own `block_gen` (set from `--platform` today) and unrounded `figures`; rounding happens only in `render()`, via `round_figures()` and the workload's rounding rules.
+
+There are two workloads:
 - `vm` posts to `/VmAgent`. `build_vm` mirrors the payload the calculator's Vault VM/Agent tab sends.
 - `nas` posts to `/Unstructured`. `build_nas` mirrors the defaults of the Vault NAS/Object tab (change 0.5%, reduction 10%, `itemsCountM = int(tb)`, `repoMedia=1`, `calculatorMode=1`).
 
@@ -63,6 +65,7 @@ When CLI behaviour changes, update `SCHEMA`, SKILL.md and reference.md together,
 
 Always check behaviour against the live public API, which is the only source of truth for this repo. All examples are synthetic.
 - `tests/fixtures/*.json` are real live responses. The VM fixture matches the calculator's web page (23.8 / 28.9). The NAS fixture is a 50 TiB run with default settings.
+- `tests/fake_transport.py` is the main test seam: `run_cli(argv, responses)` runs `main()` with `post` replaced by a fake that records every `(endpoint, payload)` and answers with fixtures chosen by endpoint. `tests/fixtures/golden/` pins exact dry-run and points output.
 - A second NAS case was checked against the web page by hand: `nas --tb 818.55 --change 0.1 --immut 90 --days 180 --weeks 4 --months 12 --years 5 --growth 15.87 --forecast-years 5` gives 2195.7.
 - The scheduled `live` workflow job re-runs both cases weekly, to catch the hosted calculator changing.
 - Use the `veeam-kb` MCP (official Veeam docs, configured in `.mcp.json`, usage in the `veeam-knowledge-service` skill) to check what VBR, VB for Azure and VB for AWS support.

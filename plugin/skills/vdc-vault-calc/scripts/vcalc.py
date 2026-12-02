@@ -5,6 +5,7 @@ Calls https://calculator.veeam.com/vse/api (no auth). Python 3 stdlib only.
 Exit codes: 0 ok, 2 usage/validation, 3 API/network error.
 """
 import argparse
+from dataclasses import dataclass
 import json
 import os
 import sys
@@ -49,6 +50,28 @@ def _r(x, n=1):
     return round(float(x or 0), n)
 
 
+def _r2(x):
+    return _r(x, 2)
+
+
+def _keep(x):
+    return x
+
+
+def round_figures(figures, rules):
+    """Round unrounded figures for output. rules maps key -> rounding function (default 1 dp)."""
+    out = {}
+    for k, v in figures.items():
+        fn = rules.get(k, _r)
+        out[k] = [fn(x) for x in v] if isinstance(v, list) else fn(v)
+    return out
+
+
+def platform_block_gen(a):
+    """Block generation days for a VBR backup on --platform (Azure 10, AWS 30)."""
+    return BLOCK_GEN[a.platform]
+
+
 # ---------- VM / Agent ----------
 
 def validate_vm(a):
@@ -72,13 +95,16 @@ def validate_vm(a):
         raise UsageError("; ".join(errs))
 
 
-def build_vm(a):
+def build_vm(a, block_gen=None):
+    """VM/Agent payload. block_gen is set by the target; None means the --platform default."""
+    if block_gen is None:
+        block_gen = platform_block_gen(a)
     gfs = a.weeks > 0 or a.months > 0 or a.years > 0
     return {
         "sourceTB": a.tb, "ChangeRate": a.change, "Reduction": a.reduction,
         "backupWindowHours": a.window,
         "GrowthRatePercent": a.growth, "GrowthRateScopeYears": a.forecast_years,
-        "blockGenerationDays": BLOCK_GEN[a.platform],
+        "blockGenerationDays": block_gen,
         "retention": {"days": a.days, "isGfsDefined": gfs,
                       "gfs": {"isDefined": gfs, "weeks": a.weeks, "months": a.months, "years": a.years}},
         "useVDV": True, "days": a.days,
@@ -100,21 +126,29 @@ def _vol_tb(data, purpose):
     return sum(v.get("diskGB", 0) for v in vols if v.get("diskPurpose") == purpose) / 1024
 
 
-def summarise_vm(data):
+VM_ROUNDING = {"puts_k_mo_perf": round, "puts_k_mo_arch": _r2}
+
+
+def figures_vm(data):
+    """Unrounded VM/Agent figures from an API response's data."""
     t = data.get("transactions") or {}
     pt = t.get("performanceTierTransactions") or {}
     at = t.get("archiveTierTransactions") or {}
     out = {
-        "vault_tb": _r(data.get("totalStorageTB")),
-        "archive_tb": _r(_vol_tb(data, DISK_ARCHIVE)),
-        "immut_overhead_tb": _r((data.get("performanceTierImmutabilityTaxGB") or 0) / 1024),
-        "puts_k_mo_perf": [round(pt.get("firstMonthTransactions") or 0), round(pt.get("finalMonthTransactions") or 0)],
-        "puts_k_mo_arch": [_r(at.get("firstMonthTransactions"), 2), _r(at.get("finalMonthTransactions"), 2)],
+        "vault_tb": float(data.get("totalStorageTB") or 0),
+        "archive_tb": _vol_tb(data, DISK_ARCHIVE),
+        "immut_overhead_tb": (data.get("performanceTierImmutabilityTaxGB") or 0) / 1024,
+        "puts_k_mo_perf": [pt.get("firstMonthTransactions") or 0, pt.get("finalMonthTransactions") or 0],
+        "puts_k_mo_arch": [at.get("firstMonthTransactions") or 0, at.get("finalMonthTransactions") or 0],
     }
     cap = _vol_tb(data, DISK_CAPACITY)
     if cap:
-        out["capacity_tb"] = _r(cap)
+        out["capacity_tb"] = cap
     return out
+
+
+def summarise_vm(data):
+    return round_figures(figures_vm(data), VM_ROUNDING)
 
 
 def compact_points(points):
@@ -161,11 +195,14 @@ def validate_nas(a):
         raise UsageError("; ".join(errs))
 
 
-def build_nas(a):
+def build_nas(a, block_gen=None):
+    """NAS/Object payload. block_gen is set by the target; None means the --platform default."""
+    if block_gen is None:
+        block_gen = platform_block_gen(a)
     items = a.items_m if a.items_m is not None else max(1, int(a.tb))
     return {
         "calculatorMode": 1,
-        "blockGenerationDays": BLOCK_GEN[a.platform],
+        "blockGenerationDays": block_gen,
         "useNativeCft": False,
         "sourceData": {
             "sourceType": 1 if a.type == "object" else 0,
@@ -183,17 +220,92 @@ def build_nas(a):
     }
 
 
-def summarise_nas(data):
+NAS_ROUNDING = {"puts_mo": _keep}  # raw PUT counts, already whole
+
+
+def figures_nas(data):
+    """Unrounded NAS/Object figures from an API response's data."""
     pr = data.get("primaryRepo") or {}
     oc = pr.get("objectCapacityTB") or {}
     ar = pr.get("arraySizing") or {}
     puts = pr.get("objPuts") or {}
     return {
-        "vault_tb": _r(oc.get("objCapacityFinalTB")),
-        "vault_tb_m1": _r(oc.get("objCapacityMonth1TB")),
-        "gfs_tb": _r(ar.get("capacityGfsTB")),
+        "vault_tb": float(oc.get("objCapacityFinalTB") or 0),
+        "vault_tb_m1": float(oc.get("objCapacityMonth1TB") or 0),
+        "gfs_tb": float(ar.get("capacityGfsTB") or 0),
         "puts_mo": [puts.get("objPutsMonth1", 0), puts.get("objPutsFinal", 0)],
     }
+
+
+def summarise_nas(data):
+    return round_figures(figures_nas(data), NAS_ROUNDING)
+
+
+# ---------- targets ----------
+
+@dataclass
+class Target:
+    """One sized place backups land, and the one calculator request that sizes it.
+
+    The pipeline fills payload, body and figures (unrounded) in turn; rounding
+    happens only when output is rendered.
+    """
+    name: str
+    path: str
+    validate: object   # fn(args) -> raises UsageError
+    build: object      # fn(args, block_gen) -> payload
+    figures_of: object  # fn(data) -> unrounded figures
+    rounding: dict
+    block_gen: int
+    payload: dict = None
+    body: dict = None
+    figures: dict = None
+
+    @property
+    def data(self):
+        return (self.body or {}).get("data") or {}
+
+
+def targets_vm(a):
+    return [Target("vault", "/VmAgent", validate_vm, build_vm, figures_vm, VM_ROUNDING,
+                   block_gen=platform_block_gen(a))]
+
+
+def targets_nas(a):
+    return [Target("vault", "/Unstructured", validate_nas, build_nas, figures_nas, NAS_ROUNDING,
+                   block_gen=platform_block_gen(a))]
+
+
+TARGETS = {"vm": targets_vm, "nas": targets_nas}
+
+
+def check(a, targets):
+    """Check every target before any request; raise one UsageError listing all problems."""
+    errs = []
+    for t in targets:
+        try:
+            t.validate(a)
+        except UsageError as e:
+            if str(e) not in errs:
+                errs.append(str(e))
+    if errs:
+        raise UsageError("; ".join(errs))
+
+
+def render(a, targets):
+    """Format the finished targets as output lines (the only stage that rounds)."""
+    if len(targets) != 1:
+        raise NotImplementedError("output for more than one target is not defined yet")
+    t = targets[0]
+    s = round_figures(t.figures, t.rounding)
+    if a.format == "json":
+        if a.points:
+            s["points"] = compact_points(t.data.get("restorePoints"))[:-1]
+        return [json.dumps(s, separators=(",", ":"))]
+    lines = [fmt_text(s)]
+    if a.points:
+        lines += compact_points(t.data.get("restorePoints"))
+    return lines
 
 
 # ---------- HTTP / output ----------
@@ -285,37 +397,31 @@ def main(argv=None):
     if a.cmd == "schema":
         print(SCHEMA)
         return 0
-    validate, build, path, summarise = {
-        "vm": (validate_vm, build_vm, "/VmAgent", summarise_vm),
-        "nas": (validate_nas, build_nas, "/Unstructured", summarise_nas),
-    }[a.cmd]
+    # Pipeline: check every target, build every payload, send every request,
+    # then format. Nothing reaches stdout until every request has succeeded.
+    targets = TARGETS[a.cmd](a)
     try:
-        validate(a)
+        check(a, targets)
     except UsageError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    payload = build(a)
+    for t in targets:
+        t.payload = t.build(a, t.block_gen)
     if a.dry_run:
-        print(json.dumps(payload, separators=(",", ":")))
+        print("\n".join(json.dumps(t.payload, separators=(",", ":")) for t in targets))
         return 0
     try:
-        body = post(path, payload, a.base_url)
+        for t in targets:
+            t.body = post(t.path, t.payload, a.base_url)
     except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 3
     if a.raw:
-        print(json.dumps(body, separators=(",", ":")))
+        print("\n".join(json.dumps(t.body, separators=(",", ":")) for t in targets))
         return 0
-    data = body.get("data") or {}
-    s = summarise(data)
-    if a.format == "json":
-        if a.points:
-            s["points"] = compact_points(data.get("restorePoints"))[:-1]
-        print(json.dumps(s, separators=(",", ":")))
-    else:
-        print(fmt_text(s))
-        if a.points:
-            print("\n".join(compact_points(data.get("restorePoints"))))
+    for t in targets:
+        t.figures = t.figures_of(t.data)
+    print("\n".join(render(a, targets)))
     return 0
 
 
