@@ -1,12 +1,12 @@
 ---
 name: vdc-vault-calc
 description: Drive the official Veeam calculator (calculator.veeam.com) to get Veeam Data Cloud Vault and Vault Archive storage figures (TiB) for VM/Agent or NAS/Object backups and Veeam Backup for Microsoft Azure / for AWS VM backups, including backup copy targets. Use when asked how much Vault/VDC Vault storage, archive tier storage, or immutability overhead a workload needs, e.g. "how much Vault for 40 TiB of VMs with 12 monthlies".
-allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py *)
+allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py *) Bash(py -3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py *) Bash(python ${CLAUDE_SKILL_DIR}/scripts/vcalc.py *)
 ---
 
 # VDC Vault calculator
 
-This skill runs the official Veeam calculator; it does not give general sizing or architecture advice. Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py` (Python 3, stdlib only). It calls the public calculator API (https://calculator.veeam.com/vse/api) and prints **one line** (one per target with `--copy`). Do not call the API directly or use `--raw` unless debugging; raw responses are ~8 KB.
+This skill runs the official Veeam calculator; it does not give general sizing or architecture advice. Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py` (Python 3, stdlib only). If `python3` is not found or opens the Microsoft Store (common on Windows), use `py -3` instead, then `python`, wherever this file says `python3`; if none runs Python 3, tell the user the skill needs Python 3 installed. It calls the public calculator API (https://calculator.veeam.com/vse/api) and prints **one line** (one per target with `--copy`). Do not call the API directly or use `--raw` unless debugging; raw responses are ~8 KB.
 
 ## Pick the command
 - VMs, physical/agent backups → `vm`

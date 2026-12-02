@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-02
+
+### Changed
+
+- The skill now falls back to `py -3`, then `python`, when `python3` isn't found or opens the Microsoft Store, as it often does on Windows. All three launchers are pre-approved in `allowed-tools`, so the fallback doesn't trigger a permission prompt. If none of them runs Python 3, the skill tells the user to install it.
+- The README and the plugin and marketplace descriptions now say that Python 3 is required and has to be installed first on Windows.
+
 ### Added
 
 - Contributor guardrails. None of this is part of the installed plugin:
@@ -65,7 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guidance for sizing backup copy jobs as separate runs.
 - Plugin and marketplace manifests, so the repository installs as a Claude Code plugin.
 
-[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/comnam90/vdc-vault-calc-skill/releases/tag/v0.1.0
