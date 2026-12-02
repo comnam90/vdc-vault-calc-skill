@@ -1,0 +1,38 @@
+# Coding standards
+
+Rules a reviewer applies to a diff in this repo. Each one is a judgement call. The mechanical rules are tests in `tests/test_repo.py` and `tests/test_version.py`:
+- SKILL.md's line budget and its `allowed-tools` path;
+- that the manifests parse;
+- that the CHANGELOG matches the plugin version;
+- that `VERSION` matches `plugin.json`.
+
+## Output and behaviour
+
+- **Terse by default.** The default output is one `key=value` line per target. Anything bigger goes behind a flag (`--points`, `--raw`, `--format json`).
+- **Unchanged output stays byte-for-byte.** When a change adds a flag, output without that flag is identical to before. The golden files in `tests/fixtures/golden/` pin it.
+- **Errors name settings as the user wrote them.** A CLI flag is named as `--days`. A key inside a `--copy` spec is named as `days`.
+- **Every rule is checked before any request,** and fails with exit 2. A failed request exits 3 and prints nothing to stdout.
+
+## Vault rules
+
+- **Named constants for minimums.** VBR's minimums are named constants at the top of `vcalc.py` (`VAULT_MIN_*`, `ARCHIVE_MIN_*`, `MIN_CHANGE`). Rules use the constants, never bare numbers.
+- **Minimums only.** Higher values are always allowed, so a rule never adds an upper bound.
+- **Rule changes are sourced.** A changed rule or constant cites an official Veeam doc or a live API observation.
+
+## Code shape
+
+- **Standard library only.**
+- **Extend through the tables.** New workload behaviour goes into the existing tables (`TARGETS`, `ENGINES`, the `COPY_*` tables), not a new branch inside `main()`.
+- **Exact payload names.** `/PublicCloud` silently drops misspelled keys, so its payload field names are pinned by a test.
+
+## Docs travel together
+
+- **One commit.** A change to CLI behaviour updates `SCHEMA` in `vcalc.py`, SKILL.md and reference.md in the same commit.
+- **Live figures are checked.** A live figure quoted in the docs is one of the cases in `tests/live_cases.json`, so the weekly job checks it.
+- **Changelog entries.** User-visible changes get a CHANGELOG entry under `## [Unreleased]`. Contributor-only changes are marked as not part of the installed plugin.
+- **Public sources only.** Cite only public API behaviour and official Veeam docs, never internal upstream source.
+
+## Tests
+
+- **Through the entry point.** New behaviour is tested through the CLI with `tests/fake_transport.py`. Tests assert on the exit code, stdout and stderr, and the recorded `(endpoint, payload)` pairs, not on internal helpers.
+- **Live fixtures.** New fixtures are live API responses captured with synthetic inputs.

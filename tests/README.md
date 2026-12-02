@@ -1,0 +1,20 @@
+# Tests
+
+```bash
+python3 -m unittest discover -s tests   # offline, uses fixtures
+python3 tests/live_cases.py             # live API; the weekly CI job runs this
+```
+
+- `fake_transport.py` is the main test seam. `run_cli(argv, responses)` runs `vcalc.main()` with `post` replaced by a fake. The fake records every `(endpoint, payload)` and answers with fixtures chosen by endpoint.
+- `fixtures/*.json` are real responses from the live API, captured with synthetic inputs.
+  - `vm_vault_archive.json` matches the calculator web page (23.8 / 28.9).
+  - `nas_vault.json` is a 50 TiB run with default settings.
+  - `cloud_azure.json` and `cloud_aws.json` are `cloud --tb 31.9 --weeks 5 --months 12 --years 3` on each platform (37.5 / 39.9).
+  - `cloud_points_*.json` are the matching `/VmAgent` responses at block generation 10 / 25. These are the hybrid `cloud --points` requests.
+- `fixtures/golden/` was captured from the CLI before the target-pipeline refactor. It pins dry-run, points and payload bytes for output without `--copy`.
+- `live_cases.json` holds the known-good live cases. Any live figure the docs quote must be one of them. A failure in `live_cases.py` means the hosted calculator changed.
+- `test_repo.py` holds the repo guardrails:
+  - SKILL.md's line budget and its `allowed-tools` path;
+  - the manifests;
+  - the CHANGELOG against the plugin version;
+  - the shape of the live cases.

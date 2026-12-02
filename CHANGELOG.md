@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Contributor guardrails. None of this is part of the installed plugin:
+  - repo tests for SKILL.md's line budget and `allowed-tools` path, for the manifests, and for the CHANGELOG matching the plugin version (`tests/test_repo.py`);
+  - one file of known-good live cases (`tests/live_cases.json`) that the weekly live job runs with `tests/live_cases.py`, including the copy examples the docs quote;
+  - `CODING_STANDARDS.md` for reviewers, with CLAUDE.md slimmed to the facts the code doesn't show.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
