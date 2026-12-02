@@ -58,7 +58,7 @@ Things that aren't obvious from the code:
   - It takes a PascalCase request and returns a camelCase response inside `{success, data}`.
   - It takes the provider as `Type` (0 Azure, 1 AWS) and applies block generation itself, which can't be overridden.
   - It validates nothing and silently drops misspelled keys (`Immutable` instead of `Immutability` turns immutability off).
-- **The CLI checks every Vault rule before any request.** The calculator enforces none of them.
+- **The CLI checks every Vault rule before any request.** The calculator enforces only two, both on `/VmAgent` with Vault Archive on. It returns HTTP 400 (which the CLI would report as exit 3) for an archive move period under 90 days, and for GFS that doesn't keep any point 180 days. Every other Vault rule, and every rule on `/PublicCloud` and `/Unstructured`, is accepted silently (checked 2026-12-03).
   - The minimums are constants at the top of `vcalc.py`, and `vcalc.py schema` lists the rules.
   - Vault Archive needs an Azure-edition Vault performance tier.
 - **The change floor.** `/VmAgent` and `/PublicCloud` read a daily change of 0 as 1%. Below 0.1% they shrink the whole result, so `vm` and `cloud` reject `--change` below 0.1. `/Unstructured` doesn't do this.
