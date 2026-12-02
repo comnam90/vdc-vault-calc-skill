@@ -139,11 +139,11 @@ class TestCloudCopyRules(unittest.TestCase):
 
     def test_vm_rules_apply(self):
         # cloud lets immut exceed days; a cloud copy follows the vm rules
-        self.assertRejected("immut=60", contains=["error: copy1: --days (30) must be >= --immut (60)"])
-        self.assertRejected("immut=20", contains=["error: copy1: --immut must be >= 30"])
-        self.assertRejected("archive", contains=["error: copy1: Vault Archive needs --weeks>=26"])
-        self.assertRejected("months=6,archive,archive-days=60", contains=["copy1: --archive-days must be >= 90"])
-        self.assertRejected("months=6,archive,archive-immut=90", contains=["copy1: --archive-immut must be >= 180"])
+        self.assertRejected("immut=60", contains=["error: copy1: days (30) must be >= immut (60)"])
+        self.assertRejected("immut=20", contains=["error: copy1: immut must be >= 30"])
+        self.assertRejected("archive", contains=["error: copy1: Vault Archive needs weeks>=26 or months>=6 or years>=1"])
+        self.assertRejected("months=6,archive,archive-days=60", contains=["copy1: archive-days must be >= 90"])
+        self.assertRejected("months=6,archive,archive-immut=90", contains=["copy1: archive-immut must be >= 180"])
 
     def test_source_data_keys_rejected(self):
         for key in ("tb=10", "change=2", "growth=5", "forecast-years=2", "source-unit=tb"):
@@ -157,7 +157,7 @@ class TestCloudCopyRules(unittest.TestCase):
         lines = err.splitlines()
         self.assertEqual(len(lines), 3)
         self.assertTrue(lines[0].startswith("error: primary: --immut must be >= 30"))
-        self.assertTrue(lines[1].startswith("error: copy1: --days must be >= 30"))
+        self.assertTrue(lines[1].startswith("error: copy1: days must be >= 30"))
         self.assertTrue(lines[2].startswith("error: copy2: Vault Archive needs an Azure-edition"))
 
     def test_primary_archive_still_points_to_copy(self):

@@ -192,11 +192,11 @@ class TestCopyChecking(unittest.TestCase):
         self.assertRejected("days=40,days=50", contains=["error: copy1: ", "days"])
 
     def test_vault_rules_per_target(self):
-        self.assertRejected("days=20", contains=["error: copy1: --days must be >= 30"])
-        self.assertRejected("immut=20", contains=["error: copy1: --immut must be >= 30"])
-        self.assertRejected("archive", contains=["error: copy1: Vault Archive needs --weeks>=26"])
-        self.assertRejected("months=6,archive,archive-days=60", contains=["copy1: --archive-days must be >= 90"])
-        self.assertRejected("months=6,archive,archive-immut=90", contains=["copy1: --archive-immut must be >= 180"])
+        self.assertRejected("days=20", contains=["error: copy1: days must be >= 30"])
+        self.assertRejected("immut=20", contains=["error: copy1: immut must be >= 30"])
+        self.assertRejected("archive", contains=["error: copy1: Vault Archive needs weeks>=26 or months>=6 or years>=1"])
+        self.assertRejected("months=6,archive,archive-days=60", contains=["copy1: archive-days must be >= 90"])
+        self.assertRejected("months=6,archive,archive-immut=90", contains=["copy1: archive-immut must be >= 180"])
 
     def test_archive_requires_azure_on_copy(self):
         self.assertRejected("months=6,archive,platform=aws",
@@ -208,12 +208,35 @@ class TestCopyChecking(unittest.TestCase):
         lines = err.splitlines()
         self.assertEqual(len(lines), 3)
         self.assertTrue(lines[0].startswith("error: primary: --immut must be >= 30"))
-        self.assertTrue(lines[1].startswith("error: copy1: --days must be >= 30"))
+        self.assertTrue(lines[1].startswith("error: copy1: days must be >= 30"))
         self.assertTrue(lines[2].startswith("error: copy3: Vault Archive needs an Azure-edition"))
 
     def test_spec_and_rule_errors_reported_together(self):
         err = self.assertRejected("dayz=40", "days=20")
         self.assertEqual(len(err.splitlines()), 2)
+
+    def test_spec_error_does_not_hide_rule_errors_on_same_target(self):
+        err = self.assertRejected("dayz=40,immut=20")
+        self.assertEqual(err.splitlines(), [
+            "error: copy1: unknown copy key 'dayz' (allowed: days, weeks, months, years, immut, platform, "
+            "reduction, archive, archive-days, archive-immut, standalone); "
+            "immut must be >= 30 days (Vault minimum)"])
+
+    def test_rule_errors_about_a_bad_key_are_dropped(self):
+        # days falls back to its default when its value is bad; don't blame the default
+        err = self.assertRejected("days=abc,immut=60,months=6,archive,archive-days=60")
+        lines = err.splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("days must be an integer, got 'abc'", err)
+        self.assertNotIn("days (30) must be >= immut", err)
+        self.assertIn("archive-days must be >= 90", err)  # a different key, still reported
+
+    def test_primary_errors_keep_flag_names(self):
+        err = self.assertRejected("days=40,immut=60", extra=["--immut", "60"])
+        self.assertEqual(err.splitlines(), [
+            "error: primary: --days (30) must be >= --immut (60)",
+            "error: copy1: days (40) must be >= immut (60)",
+        ])
 
 
 if __name__ == "__main__":

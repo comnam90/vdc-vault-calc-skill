@@ -144,15 +144,21 @@ class TestNasCopyChecking(unittest.TestCase):
         self.assertRejected("dayz=40", contains=["error: copy1: ", "unknown copy key 'dayz'"])
 
     def test_nas_rules_per_target(self):
-        self.assertRejected("immut=20", contains=["error: copy1: --immut must be >= 30"])
-        self.assertRejected("days=40,immut=60", contains=["error: copy1: --days (40) must be >= --immut (60)"])
+        self.assertRejected("immut=20", contains=["error: copy1: immut must be >= 30"])
+        self.assertRejected("days=40,immut=60", contains=["error: copy1: days (40) must be >= immut (60)"])
+
+    def test_reject_and_rule_error_on_one_line(self):
+        err = self.assertRejected("archive,immut=20")
+        self.assertEqual(err.splitlines(), [
+            "error: copy1: archive: NAS has no Vault Archive, so a nas copy takes no archive keys; "
+            "immut must be >= 30 days (Vault minimum)"])
 
     def test_every_target_checked_one_line_each(self):
         err = self.assertRejected("immut=20", "archive", extra=["--immut", "20"])
         lines = err.splitlines()
         self.assertEqual(len(lines), 3)
         self.assertTrue(lines[0].startswith("error: primary: --immut must be >= 30"))
-        self.assertTrue(lines[1].startswith("error: copy1: --immut must be >= 30"))
+        self.assertTrue(lines[1].startswith("error: copy1: immut must be >= 30"))
         self.assertTrue(lines[2].startswith("error: copy2: "))
 
 

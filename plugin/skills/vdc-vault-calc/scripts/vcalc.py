@@ -8,15 +8,18 @@ import argparse
 from dataclasses import dataclass
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 
+VERSION = "0.2.0"  # keep in step with plugin/.claude-plugin/plugin.json
 BASE_URL = os.environ.get("VCALC_BASE_URL", "https://calculator.veeam.com/vse/api")
 BLOCK_GEN = {"azure": 10, "aws": 30}
 DISK_ARCHIVE, DISK_CAPACITY = 4, 13
 TB_PER_TIB = 1.099511627776  # 2**40 / 10**12
 # Minimums VBR enforces for Vault (higher values are allowed)
+VAULT_MIN_DAYS = 30      # Vault retention, days
 VAULT_MIN_IMMUT = 30     # Vault Foundation/Advanced immutability, days
 ARCHIVE_MIN_IMMUT = 180  # Vault Archive immutability, days
 ARCHIVE_MIN_MOVE = 90    # SOBR archive tier move (offload) period, days
@@ -92,6 +95,20 @@ def round_figures(figures, rules):
     return out
 
 
+def cli_flag(key):
+    """Rule errors name a setting by its CLI flag, except for copy targets (spec_key)."""
+    return f"--{key}"
+
+
+def spec_key(key):
+    return key
+
+
+def raise_problems(errs):
+    if errs:
+        raise UsageError("; ".join(errs))
+
+
 def platform_block_gen(a):
     """Block generation days for a VBR backup on --platform (Azure 10, AWS 30)."""
     return BLOCK_GEN[a.platform]
@@ -99,27 +116,31 @@ def platform_block_gen(a):
 
 # ---------- VM / Agent ----------
 
-def validate_vm(a):
+def problems_vm(a, key=cli_flag):
+    """VBR's Vault rules for a VM/Agent target, naming settings with key()."""
     errs = []
     if a.tb <= 0:
         errs.append("--tb must be > 0")
     if a.immut < VAULT_MIN_IMMUT:
-        errs.append(f"--immut must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
-    if a.days < 30:
-        errs.append("--days must be >= 30 for Vault")
+        errs.append(f"{key('immut')} must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
+    if a.days < VAULT_MIN_DAYS:
+        errs.append(f"{key('days')} must be >= {VAULT_MIN_DAYS} for Vault")
     if a.days < a.immut:
-        errs.append(f"--days ({a.days}) must be >= --immut ({a.immut})")
+        errs.append(f"{key('days')} ({a.days}) must be >= {key('immut')} ({a.immut})")
     if a.archive:
         if a.platform != "azure":
             errs.append("Vault Archive needs an Azure-edition Vault performance tier")
         if a.archive_days < ARCHIVE_MIN_MOVE:
-            errs.append(f"--archive-days must be >= {ARCHIVE_MIN_MOVE} for Vault Archive")
+            errs.append(f"{key('archive-days')} must be >= {ARCHIVE_MIN_MOVE} for Vault Archive")
         if a.archive_immut < ARCHIVE_MIN_IMMUT:
-            errs.append(f"--archive-immut must be >= {ARCHIVE_MIN_IMMUT} days (Vault Archive minimum)")
+            errs.append(f"{key('archive-immut')} must be >= {ARCHIVE_MIN_IMMUT} days (Vault Archive minimum)")
         if not (a.weeks >= 26 or a.months >= 6 or a.years >= 1):
-            errs.append("Vault Archive needs --weeks>=26 or --months>=6 or --years>=1")
-    if errs:
-        raise UsageError("; ".join(errs))
+            errs.append(f"Vault Archive needs {key('weeks')}>=26 or {key('months')}>=6 or {key('years')}>=1")
+    return errs
+
+
+def validate_vm(a):
+    raise_problems(problems_vm(a))
 
 
 def build_vm(a, block_gen=None):
@@ -208,18 +229,22 @@ def compact_points(points):
 
 # ---------- NAS / Object ----------
 
-def validate_nas(a):
+def problems_nas(a, key=cli_flag):
+    """VBR's Vault rules for a NAS/Object target, naming settings with key()."""
     errs = []
     if a.tb <= 0:
         errs.append("--tb must be > 0")
     if a.immut < VAULT_MIN_IMMUT:
-        errs.append(f"--immut must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
+        errs.append(f"{key('immut')} must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
     if a.days < a.immut:
-        errs.append(f"--days ({a.days}) must be >= --immut ({a.immut})")
+        errs.append(f"{key('days')} ({a.days}) must be >= {key('immut')} ({a.immut})")
     if a.points:
         errs.append("--points is only supported for vm")
-    if errs:
-        raise UsageError("; ".join(errs))
+    return errs
+
+
+def validate_nas(a):
+    raise_problems(problems_nas(a))
 
 
 def build_nas(a, block_gen=None):
@@ -353,13 +378,12 @@ def validate_cloud(a):
                     f"scales the whole result down below {CLOUD_MIN_CHANGE}%")
     if a.immut < VAULT_MIN_IMMUT:
         errs.append(f"--immut must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
-    if a.days < 30:
-        errs.append("--days must be >= 30 for Vault")
+    if a.days < VAULT_MIN_DAYS:
+        errs.append(f"--days must be >= {VAULT_MIN_DAYS} for Vault")
     if a.archive:
         errs.append('cloud has no Vault Archive; the only route is a VBR backup copy job: '
                     'use --copy "...,archive"')
-    if errs:
-        raise UsageError("; ".join(errs))
+    raise_problems(errs)
 
 
 def build_cloud(a, block_gen=None):
@@ -385,7 +409,7 @@ def figures_cloud(data, platform):
 
 def cloud_points_args(a):
     """VM engine args for the hybrid --points request: the cloud policy, Vault, no archive."""
-    v = argparse.Namespace(**COPY_DEFAULTS["vm"])
+    v = argparse.Namespace(**copy_defaults("vm"))
     for k in ("tb", "change", "reduction", "growth", "forecast_years",
               "days", "weeks", "months", "years", "immut", "platform", "points"):
         setattr(v, k, getattr(a, k))
@@ -399,7 +423,8 @@ def cloud_points_drift(t):
         t.figures["points_drift_tb"] = drift
 
 
-def targets_cloud(a):
+def targets_cloud(cli):
+    a = argparse.Namespace(**vars(cli))  # resolved settings; the CLI args stay as given
     if a.immut is None:  # like the web UI, immutability defaults to retention
         a.immut = a.days
     t = Target("primary", "/PublicCloud", validate_cloud, build_cloud,
@@ -455,39 +480,44 @@ FLAG = "flag"  # spec key that takes no value
 POLICY_KEYS = {"days": int, "weeks": int, "months": int, "years": int, "immut": int,
                "platform": tuple(BLOCK_GEN), "reduction": float}
 ARCHIVE_KEYS = {"archive": FLAG, "archive-days": int, "archive-immut": int, "standalone": FLAG}
-COPY_KEYS = {"vm": {**POLICY_KEYS, **ARCHIVE_KEYS}, "nas": POLICY_KEYS,
-             "cloud": {**POLICY_KEYS, **ARCHIVE_KEYS}}
+COPY_KEYS = {"vm": {**POLICY_KEYS, **ARCHIVE_KEYS}, "nas": POLICY_KEYS}
 # Keys a workload's copy spec rejects with a specific reason (not just "unknown").
 COPY_REJECTS = {"nas": dict.fromkeys(ARCHIVE_KEYS, "NAS has no Vault Archive, so a nas copy takes no archive keys")}
 # Source data: always inherited, never settable in a spec (CLI key names).
 SOURCE_DATA_KEYS = {
     "vm": ("tb", "source-unit", "change", "growth", "forecast-years"),
     "nas": ("tb", "source-unit", "change", "growth", "forecast-years", "type", "items-m", "sources"),
-    "cloud": ("tb", "source-unit", "change", "growth", "forecast-years"),
 }
 COPY_INHERITS = {
     "vm": ("tb", "change", "growth", "forecast_years", "reduction"),
     "nas": ("tb", "change", "growth", "forecast_years", "reduction", "type", "items_m", "sources"),
-    "cloud": ("tb", "change", "growth", "forecast_years", "reduction"),
 }
+# A cloud source's copy spec and inheritance are the vm ones.
+for _table in (COPY_KEYS, SOURCE_DATA_KEYS, COPY_INHERITS):
+    _table["cloud"] = _table["vm"]
 # Source workload -> engine that sizes its copies. VBR writes a cloud copy (a
 # BCJ reading the appliance's vault), so it is a VM request at VBR's block
 # generation for the copy's platform (Azure 10, AWS 30), not the appliance's.
 COPY_ENGINE = {"vm": "vm", "nas": "nas", "cloud": "vm"}
-# CLI defaults of each copy engine, for the policy keys a spec omits.
-COPY_DEFAULTS = {
-    "vm": {"days": 30, "weeks": 0, "months": 0, "years": 0, "immut": 30, "platform": "azure",
-           "archive": False, "archive_days": 90, "archive_immut": 180, "standalone": False,
-           "window": 8},
-    "nas": {"days": 30, "weeks": 0, "months": 0, "years": 0, "immut": 30, "platform": "azure",
-            "window": 8},
-}
+# The rules each copy engine checks, naming settings by spec key.
+COPY_PROBLEMS = {"vm": problems_vm, "nas": problems_nas}
+
+
+def copy_defaults(engine):
+    """The engine's CLI defaults for every setting a copy spec can omit (and --window)."""
+    d = vars(parser().parse_args([engine, "--tb", "1"]))
+    keep = {k.replace("-", "_") for k in COPY_KEYS[engine]} | {"window"}
+    return {k: v for k, v in d.items() if k in keep}
 
 
 def parse_copy(spec, workload):
-    """Parse a copy spec into {dest: value}. Raises UsageError naming the bad key."""
+    """Parse a copy spec. Returns ({dest: value}, problems, rejected keys).
+
+    rejected holds the allowed keys whose value was unusable; they keep their
+    default, so rule errors naming them would blame the default, not the spec.
+    """
     allowed = COPY_KEYS[workload]
-    out, errs = {}, []
+    out, errs, rejected = {}, [], set()
     for item in (s.strip() for s in spec.split(",")):
         if not item:
             continue
@@ -501,7 +531,9 @@ def parse_copy(spec, workload):
                 errs.append(f"{key} is source data, which a copy always inherits from its source")
             else:
                 errs.append(f"unknown copy key '{key}' (allowed: {', '.join(allowed)})")
-        elif dest in out:
+            continue
+        n = len(errs)
+        if dest in out or key in rejected:
             errs.append(f"{key} is set twice")
         elif kind == FLAG:
             if eq:
@@ -520,32 +552,44 @@ def parse_copy(spec, workload):
                 out[dest] = kind(raw)
             except ValueError:
                 errs.append(f"{key} must be {'an integer' if kind is int else 'a number'}, got '{raw}'")
-    if errs:
-        raise UsageError("; ".join(errs))
-    return out
+        if len(errs) > n:
+            rejected.add(key)
+    return out, errs, rejected
 
 
-def copy_args(a, spec):
-    """The copy's own args: engine defaults, then inherited source data, then the spec."""
+def _names(msg, keys):
+    """True if msg names any of keys as a whole spec key ('days' is not in 'archive-days')."""
+    return any(re.search(rf"(?<![\w-]){re.escape(k)}(?![\w-])", msg) for k in keys)
+
+
+def copy_target(a, name, spec):
+    """A copy target: engine defaults, then inherited source data, then the spec.
+
+    Spec problems and the engine's rules are both reported, so one run shows
+    everything wrong with the target; rules that name a rejected key are left out.
+    """
     engine = COPY_ENGINE[a.cmd]
-    c = argparse.Namespace(**COPY_DEFAULTS[engine])
+    values, errs, rejected = parse_copy(spec, a.cmd)
+    c = argparse.Namespace(**copy_defaults(engine))
     for k in COPY_INHERITS[a.cmd]:
         setattr(c, k, getattr(a, k))
-    for k, v in parse_copy(spec, a.cmd).items():
+    for k, v in values.items():
         setattr(c, k, v)
     c.points = a.points
-    return c
+    t = engine_target(name, engine, c)
+
+    def validate(args):
+        raise_problems([m for m in COPY_PROBLEMS[engine](args, key=spec_key) if not _names(m, rejected)])
+
+    t.validate = validate
+    t.error = "; ".join(errs) or None
+    return t
 
 
 def add_copies(a, targets):
     """Append one target per --copy, named copy1, copy2, ... in declaration order."""
     for i, spec in enumerate(getattr(a, "copy", None) or [], 1):
-        name = f"copy{i}"
-        try:
-            targets.append(engine_target(name, COPY_ENGINE[a.cmd], copy_args(a, spec)))
-        except UsageError as e:
-            path = ENGINES[COPY_ENGINE[a.cmd]][0]
-            targets.append(Target(name, path, None, None, None, {}, None, error=str(e)))
+        targets.append(copy_target(a, f"copy{i}", spec))
     return targets
 
 
@@ -611,7 +655,7 @@ def post(path, payload, base=None):
     req = urllib.request.Request(
         (base or BASE_URL).rstrip("/") + path,
         data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json", "User-Agent": "vcalc/0.1"},
+        headers={"Content-Type": "application/json", "User-Agent": f"vcalc/{VERSION}"},
         method="POST",
     )
     try:
