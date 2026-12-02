@@ -1,6 +1,6 @@
 ---
 name: vdc-vault-calc
-description: Drive the official Veeam calculator (calculator.veeam.com) to get Veeam Data Cloud Vault and Vault Archive storage figures (TiB) for VM/Agent or NAS/Object backups, including backup copy targets. Use when asked how much Vault/VDC Vault storage, archive tier storage, or immutability overhead a workload needs, e.g. "how much Vault for 40 TiB of VMs with 12 monthlies".
+description: Drive the official Veeam calculator (calculator.veeam.com) to get Veeam Data Cloud Vault and Vault Archive storage figures (TiB) for VM/Agent or NAS/Object backups and Veeam Backup for Microsoft Azure / for AWS VM backups, including backup copy targets. Use when asked how much Vault/VDC Vault storage, archive tier storage, or immutability overhead a workload needs, e.g. "how much Vault for 40 TiB of VMs with 12 monthlies".
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py *)
 ---
 
@@ -11,12 +11,15 @@ This skill runs the official Veeam calculator; it does not give general sizing o
 ## Pick the command
 - VMs, physical/agent backups → `vm`
 - File shares (NAS) or object storage buckets → `nas` (add `--type object` for buckets)
+- Azure VMs backed up by Veeam Backup for Microsoft Azure, or EC2 instances by Veeam Backup for AWS, straight to Vault → `cloud --platform azure|aws` (required). Say once that the figure is the object tier from the official VB for Azure/AWS calculator, because no calculator models Vault for these products directly.
 
 ```bash
 python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py vm  --tb 31.9 --weeks 5 --months 12 --years 3 --archive
 # vault_tb=23.8 archive_tb=28.9 immut_overhead_tb=1.6 puts_k_mo_perf=12711/3122 puts_k_mo_arch=2.5/3.33
 python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py nas --tb 50 --months 12
 # vault_tb=74.2 vault_tb_m1=67.5 gfs_tb=13.5 puts_mo=910/2504
+python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py cloud --platform aws --tb 31.9 --weeks 5 --months 12 --years 3
+# vault_tb=39.9 platform=aws
 ```
 
 Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py schema` for every flag, default and rule (~20 lines). Use it only if the flags below aren't enough.
@@ -28,7 +31,8 @@ Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py schema` for every flag, defaul
 These are minimums VBR enforces; the user can choose higher values.
 - Vault: `--immut` ≥ 30 days (vm and nas); `--days` ≥ 30 and ≥ `--immut`.
 - Vault Archive (`--archive`): `--archive-days` (move/offload period) ≥ 90, `--archive-immut` ≥ 180 (default 180), **and** one of weeks ≥ 26, months ≥ 6, years ≥ 1. Azure only: Vault Archive needs an Azure-edition Vault performance tier, so `--archive --platform aws` is rejected.
-- Platform only changes block generation (Azure 10 days, AWS 30 days); AWS usually sizes slightly larger.
+- Platform only changes block generation (vm/nas: Azure 10 days, AWS 30 days); AWS usually sizes slightly larger.
+- `cloud`: `--immut` defaults to `--days` and may exceed it; both ≥ 30. `--change` ≥ 0.1. No `--archive`: Vault Archive is only reached through a VBR backup copy job. Block generation is the appliance's (Azure 10, AWS 25).
 - NAS/Object has no Vault Archive option; GFS points add to Vault storage (`gfs_tb`).
 - If the user doesn't specify a value, use the defaults and say which ones you assumed.
 
@@ -54,6 +58,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py vm --tb 20 --change 2 --growth 10 -
 | `capacity_tb` | Capacity tier (only if present) |
 | `vault_tb_m1` | NAS: month-1 storage; `vault_tb` is steady state |
 | `puts_*` | API PUTs per month as first/steady (vm in thousands) |
+| `platform` | cloud: the platform sized (`cloud` prints no overhead or PUTs) |
 
 For how each number is calculated, what drives it, how to read `--points` and `--raw`, and known limits, read `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when the user asks *why*, or before using `--points` or `--raw`.
 

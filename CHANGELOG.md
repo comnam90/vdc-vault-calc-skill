@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `cloud` command: sizes Vault as the direct target of Veeam Backup for Microsoft Azure or Veeam Backup for AWS VM backups, using the object tier of the official VB for Azure/AWS calculator (`/PublicCloud`). It prints `vault_tb=… platform=…`. `--platform azure|aws` is required, and block generation is the appliance's (Azure 10 days, AWS 25).
+- `cloud` enforces the Vault rules before calling the API: `--immut` and `--days` at least 30 (`--immut` defaults to `--days` and may exceed it), and `--change` at least 0.1, because the calculator reads 0 as 1% and scales the whole result down below 0.1%. `--archive` is rejected with a pointer to a backup copy job.
+
 ### Changed
 
 - `vm --archive --platform aws` now exits 2 with "Vault Archive needs an Azure-edition Vault performance tier" and makes no API call. VBR needs an Azure-edition Vault performance tier in front of Vault Archive, and the web UI hides archive for AWS.

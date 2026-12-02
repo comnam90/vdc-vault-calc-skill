@@ -34,9 +34,14 @@ claude --plugin-dir plugin                                              # try th
 
 Every command runs as a list of **targets** (`Target` in `vcalc.py`, built by `TARGETS[cmd](args)`; today always one). `main()` is a pipeline: check every target, build every payload, send every request, then `render()`. Nothing is printed until every request succeeds, so exit 3 leaves stdout empty. Each target carries its own `block_gen` (set from `--platform` today) and unrounded `figures`; rounding happens only in `render()`, via `round_figures()` and the workload's rounding rules.
 
-There are two workloads:
+There are three workloads:
 - `vm` posts to `/VmAgent`. `build_vm` mirrors the payload the calculator's Vault VM/Agent tab sends.
 - `nas` posts to `/Unstructured`. `build_nas` mirrors the defaults of the Vault NAS/Object tab (change 0.5%, reduction 10%, `itemsCountM = int(tb)`, `repoMedia=1`, `calculatorMode=1`).
+- `cloud` posts to `/PublicCloud`, the VB for Azure/AWS calculator, for those appliances backing up VMs straight to Vault. Its code is one self-contained block in `vcalc.py`.
+  - The request is PascalCase and the response camelCase inside `{success, data}`. `vault_tb` is `data.vmResults.objectRes.capacityTB`.
+  - The endpoint validates nothing and silently drops misspelled keys (`Immutable` instead of `Immutability` turns immutability off), so tests pin the exact payload.
+  - Provider is `Type` 0 (Azure) or 1 (AWS); Google is never sent. The endpoint applies the appliance block generation itself (Azure 10, AWS 25), unlike VBR's 10/30.
+  - `--platform` is required, `--immut` defaults to `--days` and may exceed it, `--archive` is rejected, and `--change` below 0.1 is rejected (0 is read as 1%, and below 0.1 the whole result scales down; `/VmAgent` does the same).
 
 Things that aren't obvious from a single file:
 - **Some results aren't fields in the API response.** VM `archive_tb` is the sum of `repoCompute.compute.volumes[diskPurpose==4].diskGB / 1024`, and capacity tier is `diskPurpose==13`. `vault_tb` is `totalStorageTB`. NAS `vault_tb` is `primaryRepo.objectCapacityTB.objCapacityFinalTB`.
@@ -65,10 +70,10 @@ When CLI behaviour changes, update `SCHEMA`, SKILL.md and reference.md together,
 ## Verifying behaviour
 
 Always check behaviour against the live public API, which is the only source of truth for this repo. All examples are synthetic.
-- `tests/fixtures/*.json` are real live responses. The VM fixture matches the calculator's web page (23.8 / 28.9). The NAS fixture is a 50 TiB run with default settings.
+- `tests/fixtures/*.json` are real live responses. The VM fixture matches the calculator's web page (23.8 / 28.9). The NAS fixture is a 50 TiB run with default settings. The cloud fixtures (`cloud_azure.json`, `cloud_aws.json`) are `cloud --tb 31.9 --weeks 5 --months 12 --years 3` on each platform (37.5 / 39.9).
 - `tests/fake_transport.py` is the main test seam: `run_cli(argv, responses)` runs `main()` with `post` replaced by a fake that records every `(endpoint, payload)` and answers with fixtures chosen by endpoint. `tests/fixtures/golden/` pins exact dry-run and points output.
 - A second NAS case was checked against the web page by hand: `nas --tb 818.55 --change 0.1 --immut 90 --days 180 --weeks 4 --months 12 --years 5 --growth 15.87 --forecast-years 5` gives 2195.7.
-- The scheduled `live` workflow job re-runs both cases weekly, to catch the hosted calculator changing.
+- The scheduled `live` workflow job re-runs these cases and both cloud fixture cases weekly, to catch the hosted calculator changing.
 - Use the `veeam-kb` MCP (official Veeam docs, configured in `.mcp.json`, usage in the `veeam-knowledge-service` skill) to check what VBR, VB for Azure and VB for AWS support.
   - Its index can lag helpcenter.veeam.com by weeks.
   - Before changing a Vault rule or constant because of a doc, make one fetch of the page you're citing to confirm that sentence: `curl -sL '<url>?ver=13'`, then strip the tags and grep. WebFetch truncates those pages, which are about 1 MB of navigation.
