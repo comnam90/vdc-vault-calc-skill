@@ -62,3 +62,13 @@ Always check behaviour against the live public API, which is the only source of 
 - `tests/fixtures/*.json` are real live responses. The VM fixture matches the calculator's web page (23.8 / 28.9). The NAS fixture is a 50 TiB run with default settings.
 - A second NAS case was checked against the web page by hand: `nas --tb 818.55 --change 0.1 --immut 90 --days 180 --weeks 4 --months 12 --years 5 --growth 15.87 --forecast-years 5` gives 2195.7.
 - The scheduled `live` workflow job re-runs both cases weekly, to catch the hosted calculator changing.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for this repo (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
