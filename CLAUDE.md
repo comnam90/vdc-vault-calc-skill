@@ -72,10 +72,10 @@ When CLI behaviour changes, update `SCHEMA`, SKILL.md and reference.md together,
 ## Verifying behaviour
 
 Always check behaviour against the live public API, which is the only source of truth for this repo. All examples are synthetic.
-- `tests/fixtures/*.json` are real live responses. The VM fixture matches the calculator's web page (23.8 / 28.9). The NAS fixture is a 50 TiB run with default settings. The cloud fixtures (`cloud_azure.json`, `cloud_aws.json`) are `cloud --tb 31.9 --weeks 5 --months 12 --years 3` on each platform (37.5 / 39.9).
+- `tests/fixtures/*.json` are real live responses. The VM fixture matches the calculator's web page (23.8 / 28.9). The NAS fixture is a 50 TiB run with default settings. The cloud fixtures (`cloud_azure.json`, `cloud_aws.json`) are `cloud --tb 31.9 --weeks 5 --months 12 --years 3` on each platform (37.5 / 39.9). `cloud_points_azure.json` / `cloud_points_aws.json` are the matching `/VmAgent` responses at block generation 10 / 25 (the hybrid `cloud --points` request), whose `totalStorageTB` equals the cloud figure.
 - `tests/fake_transport.py` is the main test seam: `run_cli(argv, responses)` runs `main()` with `post` replaced by a fake that records every `(endpoint, payload)` and answers with fixtures chosen by endpoint. `tests/fixtures/golden/` pins exact dry-run and points output.
 - A second NAS case was checked against the web page by hand: `nas --tb 818.55 --change 0.1 --immut 90 --days 180 --weeks 4 --months 12 --years 5 --growth 15.87 --forecast-years 5` gives 2195.7.
-- The scheduled `live` workflow job re-runs these cases and both cloud fixture cases weekly, to catch the hosted calculator changing.
+- The scheduled `live` workflow job re-runs these cases and both cloud fixture cases weekly (with `--points`, failing on `points_drift_tb`, so `/PublicCloud` still equals `/VmAgent` at 10/25 days), to catch the hosted calculator changing.
 - Use the `veeam-kb` MCP (official Veeam docs, configured in `.mcp.json`, usage in the `veeam-knowledge-service` skill) to check what VBR, VB for Azure and VB for AWS support.
   - Its index can lag helpcenter.veeam.com by weeks.
   - Before changing a Vault rule or constant because of a doc, make one fetch of the page you're citing to confirm that sentence: `curl -sL '<url>?ver=13'`, then strip the tags and grep. WebFetch truncates those pages, which are about 1 MB of navigation.

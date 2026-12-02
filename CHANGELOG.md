@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The weekly live check now covers a VM job with a backup copy job to Vault + Vault Archive.
 - `cloud` command: sizes Vault as the direct target of Veeam Backup for Microsoft Azure or Veeam Backup for AWS VM backups, using the object tier of the official VB for Azure/AWS calculator (`/PublicCloud`). It prints `vault_tb=… platform=…`. `--platform azure|aws` is required, and block generation is the appliance's (Azure 10 days, AWS 25).
 - `cloud` enforces the Vault rules before calling the API: `--immut` and `--days` at least 30 (`--immut` defaults to `--days` and may exceed it), and `--change` at least 0.1, because the calculator reads 0 as 1% and scales the whole result down below 0.1%. `--archive` is rejected with a pointer to a backup copy job.
+- `cloud --points` prints the restore point layout in the `vm --points` format, from a second request to the VM calculator with the same policy, the Vault flags and the appliance's block generation (Azure 10 days, AWS 25). `vault_tb` still comes from the VB for Azure/AWS calculator. If the two disagree by more than 0.05 TiB, the output adds `points_drift_tb=<x>`. `--dry-run` and `--raw` show both requests. Without `--points`, only one request is made.
+- The weekly live check runs the Azure and AWS `cloud` cases with `--points` and fails on `points_drift_tb`, to catch the VB for Azure/AWS calculator drifting from the VM calculator at 10/25 days.
 
 ### Changed
 

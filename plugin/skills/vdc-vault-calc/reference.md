@@ -25,6 +25,7 @@ Read this when the user asks *why* a number is what it is, or before using `--po
 - **No Vault Archive.** The only route is a VBR backup copy job to a SOBR of Azure-edition Vault plus Vault Archive.
 - **Change floor.** As of 2026-12-02 the calculator reads `--change 0` as 1% (identical figures), and below 0.1% it scales the whole result down: 10 TiB at 0.05% gives 2.6 TiB, less than one 5 TiB full. From 0.1% up it's linear. The CLI rejects `--change` below 0.1. The VM calculator (`/VmAgent`) behaves the same way.
 - **Not used:** the response's monthly capacity fields, which don't apply AWS's 25-day block generation, and `snapResults` (snapshot storage, out of scope).
+- **Hybrid `--points`.** `/PublicCloud` returns no restore points, so `cloud --points` makes a second request to the VM calculator (`/VmAgent`) with the same policy, the Vault flags and the appliance's block generation (10 or 25), and prints that request's points in the `vm --points` format. `vault_tb` still comes from `/PublicCloud`, and the second request isn't used for PUTs. As of 2026-12-02 the two engines agree exactly, including immutability beyond retention. If the VM total minus the cloud `vault_tb` is more than 0.05 TiB either way (compared unrounded), the first line adds **`points_drift_tb=<x>`** (signed, 2 dp; positive means the VM engine is higher). That means the hosted calculators have drifted apart: quote `vault_tb`, and treat the points layout as approximate. `--dry-run` and `--raw` print both requests or responses, `/PublicCloud` first.
 
 ## What moves the numbers
 - **One full backup per tier.** The oldest point in each tier holds a whole full: 15.95 TB for 31.9 TB at 50% reduction. The other GFS points only hold changed blocks: 0.8 TB for a monthly and 2.87 TB for a yearly in the example below. Adding GFS points grows storage roughly linearly; adding a tier adds another full.
@@ -34,7 +35,7 @@ Read this when the user asks *why* a number is what it is, or before using `--po
 - **Immutability periods.** VBR minimums: 30 days for Vault and 180 days for Vault Archive; the archive move period is at least 90 days. Higher values are allowed. Above the minimum, `--immut` doesn't change `vault_tb` as long as retention covers it. `--archive-immut` is sent to the API, but as of 2026-11-16 it only marks which points are immutable; it doesn't change `archive_tb`.
 - **If results change** for the same inputs, the hosted calculator has probably been updated. Report the new figures, and mention that they differ from earlier runs if the user is comparing.
 
-## Reading `--points` (VM only)
+## Reading `--points` (vm and cloud)
 The example used throughout this file is `vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive`, which gives `vault_tb=23.8 archive_tb=28.9`, the same as the web UI:
 ```
 performance(36pts,22.17TB): D1-D6x0.16* W1x0.16* ... D31-D34x0.16 W5/M1x0.8 M2x15.95

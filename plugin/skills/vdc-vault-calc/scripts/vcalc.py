@@ -31,7 +31,7 @@ vcalc.py nas  --tb N [--type nas|object] [--items-m =int(tb)] [--sources 1] [--c
 vcalc.py cloud --platform azure|aws --tb N [--change 1] [--reduction 50] [--days 30] [--weeks 0]
               [--months 0] [--years 0] [--immut =days] [--growth 0 --forecast-years 0]
               (VB for Azure / VB for AWS VM backups straight to Vault; --platform required)
-common: --format text|json  --points (vm only; restore point list)  --raw  --dry-run
+common: --format text|json  --points (vm, cloud; restore point list)  --raw  --dry-run
 units: all *_tb outputs are TiB (Vault bills in TiB; the API is binary but labels it "TB").
   --tb is TiB by default (VBR reports binary). Add --source-unit tb for decimal TB
   (NAS arrays, vendor or cloud figures); the CLI converts to TiB (/1.0995). change/reduction/growth are %.
@@ -48,6 +48,8 @@ output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overh
             puts_k_mo perf/arch (first month / steady state, thousands of PUTs)
 output nas: vault_tb (final), vault_tb_m1 (month 1), gfs_tb, puts_mo (month1/final)
 output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutability), platform
+  --points: a second /VmAgent request (same policy, block gen 10/25) supplies the points;
+  adds points_drift_tb=<VM total - vault_tb> only when they differ by > 0.05 TiB.
 --copy (vm; repeatable): one backup copy job target each, named copy1, copy2, ...; each is
   its own run, checked with the same rules. Keys: days weeks months years immut platform
   reduction archive archive-days archive-immut standalone (archive/standalone take no value).
@@ -279,6 +281,7 @@ class Target:
     block_gen: int
     args: object = None
     error: str = None
+    points_req: "Target" = None  # a second request whose restore points this target prints
     payload: dict = None
     body: dict = None
     figures: dict = None
@@ -286,6 +289,15 @@ class Target:
     @property
     def data(self):
         return (self.body or {}).get("data") or {}
+
+    @property
+    def requests(self):
+        """The requests that size this target, in order: its own, then its points request."""
+        return [self] + ([self.points_req] if self.points_req else [])
+
+    @property
+    def restore_points(self):
+        return (self.points_req or self).data.get("restorePoints")
 
 
 # Engines: the calculator request that sizes a target, by name.
@@ -320,8 +332,9 @@ TARGETS = {"vm": targets_vm, "nas": targets_nas}
 # drops misspelled keys. It applies the appliance's block generation itself.
 
 CLOUD_TYPE = {"azure": 0, "aws": 1}         # Google (2) is never sent
-CLOUD_BLOCK_GEN = {"azure": 10, "aws": 25}  # appliance block generation (informational)
+CLOUD_BLOCK_GEN = {"azure": 10, "aws": 25}  # appliance block generation (also the --points request's)
 CLOUD_MIN_CHANGE = 0.1  # below this the calculator scales the whole result down
+POINTS_DRIFT_TB = 0.05  # report points_drift_tb when the two engines differ by more
 
 
 def validate_cloud(a):
@@ -338,8 +351,6 @@ def validate_cloud(a):
     if a.archive:
         errs.append('cloud has no Vault Archive; the only route is a VBR backup copy job: '
                     'use --copy "...,archive"')
-    if a.points:
-        errs.append("--points is not supported for cloud yet")
     if errs:
         raise UsageError("; ".join(errs))
 
@@ -356,7 +367,7 @@ def build_cloud(a, block_gen=None):
     }
 
 
-CLOUD_ROUNDING = {"platform": _keep}
+CLOUD_ROUNDING = {"platform": _keep, "points_drift_tb": _r2}
 
 
 def figures_cloud(data, platform):
@@ -365,12 +376,36 @@ def figures_cloud(data, platform):
     return {"vault_tb": float(obj.get("capacityTB") or 0), "platform": platform}
 
 
+def cloud_points_args(a):
+    """VM engine args for the hybrid --points request: the cloud policy, Vault, no archive."""
+    v = argparse.Namespace(**COPY_DEFAULTS["vm"])
+    for k in ("tb", "change", "reduction", "growth", "forecast_years",
+              "days", "weeks", "months", "years", "immut", "platform", "points"):
+        setattr(v, k, getattr(a, k))
+    return v
+
+
+def cloud_points_drift(t):
+    """Add points_drift_tb (VM total - cloud vault_tb, unrounded) when the engines disagree."""
+    drift = t.points_req.figures["vault_tb"] - t.figures["vault_tb"]
+    if abs(drift) > POINTS_DRIFT_TB:
+        t.figures["points_drift_tb"] = drift
+
+
 def targets_cloud(a):
     if a.immut is None:  # like the web UI, immutability defaults to retention
         a.immut = a.days
-    return [Target("primary", "/PublicCloud", validate_cloud, build_cloud,
-                   lambda data: figures_cloud(data, a.platform), CLOUD_ROUNDING,
-                   block_gen=CLOUD_BLOCK_GEN[a.platform], args=a)]
+    t = Target("primary", "/PublicCloud", validate_cloud, build_cloud,
+               lambda data: figures_cloud(data, a.platform), CLOUD_ROUNDING,
+               block_gen=CLOUD_BLOCK_GEN[a.platform], args=a)
+    if a.points:
+        # /PublicCloud returns no restore points, so --points asks the VM engine
+        # for the same policy at the appliance's block generation. validate_cloud
+        # already checked the inputs (cloud lets immut exceed days; so does /VmAgent).
+        t.points_req = engine_target("primary", "vm", cloud_points_args(a),
+                                     block_gen=CLOUD_BLOCK_GEN[a.platform])
+        t.points_req.validate = None
+    return [t]
 
 
 TARGETS["cloud"] = targets_cloud
@@ -393,7 +428,8 @@ def _add_cloud(sub):
     p.add_argument("--forecast-years", type=int, default=0)
     p.add_argument("--archive", action="store_true", help=argparse.SUPPRESS)  # rejected
     p.add_argument("--format", choices=["text", "json"], default="text")
-    p.add_argument("--points", action="store_true", help=argparse.SUPPRESS)  # not supported yet
+    p.add_argument("--points", action="store_true",
+                   help="restore points from a second /VmAgent request (+ points_drift_tb)")
     p.add_argument("--raw", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--base-url")
@@ -509,7 +545,7 @@ def check(targets, labelled):
 def _target_json(a, t):
     s = round_figures(t.figures, t.rounding)
     if a.points:
-        s["points"] = compact_points(t.data.get("restorePoints"))[:-1]
+        s["points"] = compact_points(t.restore_points)[:-1]
     return s
 
 
@@ -521,7 +557,7 @@ def render(a, targets, labelled):
             return [json.dumps(_target_json(a, t), separators=(",", ":"))]
         lines = [fmt_text(round_figures(t.figures, t.rounding))]
         if a.points:
-            lines += compact_points(t.data.get("restorePoints"))
+            lines += compact_points(t.restore_points)
         return lines
     total = {"vault_tb": _r(sum(t.figures["vault_tb"] for t in targets))}
     if any(getattr(t.args, "archive", False) for t in targets):
@@ -534,7 +570,7 @@ def render(a, targets, labelled):
         s = round_figures(t.figures, t.rounding)
         lines.append(f"target={t.name} platform={t.args.platform} {fmt_text(s)}")
         if a.points:
-            *tiers, legend = compact_points(t.data.get("restorePoints"))
+            *tiers, legend = compact_points(t.restore_points)
             lines += tiers
             legend = [legend]
     lines.append("total " + fmt_text(total))
@@ -645,26 +681,30 @@ def main(argv=None):
         for line in str(e).splitlines():
             print(f"error: {line}", file=sys.stderr)
         return 2
-    for t in targets:
-        t.payload = t.build(t.args, t.block_gen)
+    requests = [r for t in targets for r in t.requests]
+    for r in requests:
+        r.payload = r.build(r.args, r.block_gen)
 
     def label(t):
         return f"target={t.name} path={t.path} " if labelled else ""
 
     if a.dry_run:
-        print("\n".join(label(t) + json.dumps(t.payload, separators=(",", ":")) for t in targets))
+        print("\n".join(label(r) + json.dumps(r.payload, separators=(",", ":")) for r in requests))
         return 0
     try:
-        for t in targets:
-            t.body = post(t.path, t.payload, a.base_url)
+        for r in requests:
+            r.body = post(r.path, r.payload, a.base_url)
     except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 3
     if a.raw:
-        print("\n".join(label(t) + json.dumps(t.body, separators=(",", ":")) for t in targets))
+        print("\n".join(label(r) + json.dumps(r.body, separators=(",", ":")) for r in requests))
         return 0
+    for r in requests:
+        r.figures = r.figures_of(r.data)
     for t in targets:
-        t.figures = t.figures_of(t.data)
+        if t.points_req:
+            cloud_points_drift(t)
     print("\n".join(render(a, targets, labelled)))
     return 0
 
