@@ -1,0 +1,62 @@
+[
+  {
+    "name": "VM to Vault + Vault Archive (matches the web page)",
+    "args": ["vm", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--archive"],
+    "lines": ["vault_tb=23.8 archive_tb=28.9"]
+  },
+  {
+    "name": "VM with a backup copy job to Vault + Vault Archive",
+    "args": ["vm", "--tb", "31.9", "--copy", "weeks=5,months=12,years=3,archive"],
+    "lines": [
+      "target=primary platform=azure vault_tb=23.0",
+      "target=copy1 platform=azure vault_tb=23.8 archive_tb=28.9",
+      "total vault_tb=46.7 archive_tb=28.9"
+    ]
+  },
+  {
+    "name": "VM with a GFS backup copy job (SKILL.md example)",
+    "args": ["vm", "--tb", "20", "--change", "2", "--copy", "weeks=4,months=12,years=1"],
+    "lines": [
+      "target=primary platform=azure vault_tb=18.8",
+      "target=copy1 platform=azure vault_tb=29.8",
+      "total vault_tb=48.6"
+    ]
+  },
+  {
+    "name": "NAS to Vault (checked against the web page by hand)",
+    "args": ["nas", "--tb", "818.55", "--change", "0.1", "--immut", "90", "--days", "180", "--weeks", "4",
+             "--months", "12", "--years", "5", "--growth", "15.87", "--forecast-years", "5"],
+    "lines": ["vault_tb=2195.7"]
+  },
+  {
+    "name": "NAS with a backup copy job to an AWS Vault (reference.md example)",
+    "args": ["nas", "--tb", "50", "--copy", "months=12,platform=aws"],
+    "lines": [
+      "target=primary platform=azure vault_tb=60.8",
+      "target=copy1 platform=aws vault_tb=78.8",
+      "total vault_tb=139.5"
+    ]
+  },
+  {
+    "name": "VB for Azure to Vault (cloud) with a VBR backup copy job to Vault + Vault Archive",
+    "args": ["cloud", "--platform", "azure", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3",
+             "--copy", "weeks=5,months=12,years=3,archive"],
+    "lines": [
+      "target=primary platform=azure vault_tb=37.5",
+      "target=copy1 platform=azure vault_tb=23.8 archive_tb=28.9",
+      "total vault_tb=61.2 archive_tb=28.9"
+    ]
+  },
+  {
+    "name": "VB for Azure to Vault (cloud); /PublicCloud still equals /VmAgent at 10 days",
+    "args": ["cloud", "--platform", "azure", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--points"],
+    "lines": ["vault_tb=37.5 platform=azure"],
+    "forbid": ["points_drift_tb"]
+  },
+  {
+    "name": "VB for AWS to Vault (cloud); /PublicCloud still equals /VmAgent at 25 days",
+    "args": ["cloud", "--platform", "aws", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--points"],
+    "lines": ["vault_tb=39.9 platform=aws"],
+    "forbid": ["points_drift_tb"]
+  }
+]
