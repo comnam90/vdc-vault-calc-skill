@@ -8,9 +8,15 @@
 
 **Primary backup**: The first backup of a workload into a target, produced by the job that reads the workload.
 
+**Scale-out backup repository (SOBR)**: A VBR repository made of tiers: a performance tier, an optional capacity tier (object storage that backups are copied or moved to), and an optional archive tier (Vault Archive). Vault can be the performance tier or the capacity tier.
+
 **Backup copy job (BCJ)**: A VBR job that copies an existing backup to a further target with its own retention and immutability. The only way to get public cloud VM backups into Vault Archive is a BCJ to a scale-out backup repository built from Vault with Vault Archive.
 
-**Target**: One place backups land that is sized on its own (a Vault, or a Vault with Vault Archive). A sizing result reports one figure per target, plus the total.
+**Hardened repository**: A Veeam Hardened Repository: an on-premises Linux repository with XFS block cloning and immutability. The only repository that isn't Vault that this plugin sizes. It isn't bought as Vault, so its storage is never counted in a Vault total.
+
+**Local target**: A target that is a hardened repository. It can be a primary backup's target or a scale-out backup repository's performance tier.
+
+**Target**: One place backups land that is sized on its own: a Vault, a Vault with Vault Archive, or a local target. A sizing result reports one figure per target, plus the Vault total.
 
 **Source data**: The properties of what is being protected: size, daily change, and growth. A backup copy job always has the same source data as the backup it copies.
 
