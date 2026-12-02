@@ -27,7 +27,7 @@ Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py schema` for every flag, defaul
 ## Rules (the CLI enforces them before calling; exit 2 = fix the inputs)
 These are minimums VBR enforces; the user can choose higher values.
 - Vault: `--immut` ≥ 30 days (vm and nas); `--days` ≥ 30 and ≥ `--immut`.
-- Vault Archive (`--archive`): `--archive-days` (move/offload period) ≥ 90, `--archive-immut` ≥ 180 (default 180), **and** one of weeks ≥ 26, months ≥ 6, years ≥ 1.
+- Vault Archive (`--archive`): `--archive-days` (move/offload period) ≥ 90, `--archive-immut` ≥ 180 (default 180), **and** one of weeks ≥ 26, months ≥ 6, years ≥ 1. Azure only: Vault Archive needs an Azure-edition Vault performance tier, so `--archive --platform aws` is rejected.
 - Platform only changes block generation (Azure 10 days, AWS 30 days); AWS usually sizes slightly larger.
 - NAS/Object has no Vault Archive option; GFS points add to Vault storage (`gfs_tb`).
 - If the user doesn't specify a value, use the defaults and say which ones you assumed.
