@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Added
+
+- `cloud --copy "k=v,..."` sizes a VBR backup copy job of VB for Azure / VB for AWS backups, the only route to Vault Archive for public cloud VMs. Each copy is a VM Vault run at VBR block generation for the copy's platform (Azure 10 days, AWS 30), not the appliance's 10/25, and is checked with the `vm` rules: `immut` defaults to 30, and archive keys are allowed but need `platform=azure`. It inherits the source's size, change, growth and forecast, and compression unless `reduction` is set. With `--points`, the primary keeps its hybrid points request and each copy prints its own VM response's points, with no extra request. The reference doc lists the cloud-to-archive prerequisites (VBR 13.1 with the 13.1 plug-ins, the appliance vault added as an external repository, encryption on the job and the archive tier).
+- The weekly live check now covers a `cloud` job with a VBR backup copy job to Vault + Vault Archive.
 
 - `vm --copy "k=v,..."` (repeatable) sizes backup copy job targets in the same command. Each copy is its own run with its own retention, GFS, immutability, platform and archive settings. It inherits the source's size, change, growth and forecast, plus compression unless `reduction` is set; omitted policy keys take the CLI defaults, not the primary's values. Every target is checked before any request, with errors prefixed by the target name. Output is one `target=<name> platform=<p> ...` line per target plus a `total` line, with matching JSON, `--points`, `--dry-run` and `--raw` forms. Output without `--copy` is unchanged.
 - `nas --copy "k=v,..."` sizes NAS/Object backup copy job targets the same way, each as its own NAS/Object run checked with the NAS rules. A NAS copy also inherits the source's `type`, `items-m` and `sources`. NAS has no Vault Archive, so archive keys in a `nas` copy spec exit 2.
@@ -54,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guidance for sizing backup copy jobs as separate runs.
 - Plugin and marketplace manifests, so the repository installs as a Claude Code plugin.
 
-[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/comnam90/vdc-vault-calc-skill/releases/tag/v0.1.0

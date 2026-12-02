@@ -30,6 +30,7 @@ vcalc.py nas  --tb N [--type nas|object] [--items-m =int(tb)] [--sources 1] [--c
               [--growth 0 --forecast-years 0] [--window 8] [--copy "k=v,..."]...
 vcalc.py cloud --platform azure|aws --tb N [--change 1] [--reduction 50] [--days 30] [--weeks 0]
               [--months 0] [--years 0] [--immut =days] [--growth 0 --forecast-years 0]
+              [--copy "k=v,..."]...
               (VB for Azure / VB for AWS VM backups straight to Vault; --platform required)
 common: --format text|json  --points (vm, cloud; restore point list)  --raw  --dry-run
 units: all *_tb outputs are TiB (Vault bills in TiB; the API is binary but labels it "TB").
@@ -50,16 +51,19 @@ output nas: vault_tb (final), vault_tb_m1 (month 1), gfs_tb, puts_mo (month1/fin
 output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutability), platform
   --points: a second /VmAgent request (same policy, block gen 10/25) supplies the points;
   adds points_drift_tb=<VM total - vault_tb> only when they differ by > 0.05 TiB.
---copy (vm, nas; repeatable): one backup copy job target each, named copy1, copy2, ...; each
-  is its own run of the source's engine, checked with its rules. Keys: days weeks months years
-  immut platform reduction; vm also archive archive-days archive-immut standalone
+--copy (vm, nas, cloud; repeatable): one backup copy job target each, named copy1, copy2, ...;
+  each is its own run (vm, nas: the source's engine; cloud: vm), checked with that engine's rules.
+  A cloud copy is a VBR job, so it uses VBR block gen (azure=10d, aws=30d, not 25), the vm rules
+  and immut default 30. Keys: days weeks months years immut platform reduction; vm and cloud
+  also archive archive-days archive-immut standalone
   (archive/standalone take no value; nas has no Vault Archive, so archive keys exit 2).
   Inherited from the source: tb (after --source-unit), change, growth, forecast-years (nas also
   type, items-m, sources), and reduction unless set. Omitted keys use CLI defaults, NOT the
   primary's (days 30, no GFS, immut 30, platform azure, archive off, 90/180). Source-data or
   unknown keys: exit 2.
   output: target=<name> platform=<p> <usual keys> per target, then total vault_tb (+archive_tb);
-  json {"targets":[...],"total":{...}}; --dry-run/--raw lines: target=<name> path=<endpoint> <json>"""
+  json {"targets":[...],"total":{...}}; --dry-run/--raw lines: target=<name> path=<endpoint> <json>
+  (cloud --points: the primary's /VmAgent points request gets its own line; copies add none)."""
 
 
 class UsageError(Exception):
@@ -432,6 +436,8 @@ def _add_cloud(sub):
     p.add_argument("--format", choices=["text", "json"], default="text")
     p.add_argument("--points", action="store_true",
                    help="restore points from a second /VmAgent request (+ points_drift_tb)")
+    p.add_argument("--copy", action="append", metavar="K=V,...",
+                   help="add a VBR backup copy job target (repeatable); see schema")
     p.add_argument("--raw", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--base-url")
@@ -448,19 +454,25 @@ FLAG = "flag"  # spec key that takes no value
 POLICY_KEYS = {"days": int, "weeks": int, "months": int, "years": int, "immut": int,
                "platform": tuple(BLOCK_GEN), "reduction": float}
 ARCHIVE_KEYS = {"archive": FLAG, "archive-days": int, "archive-immut": int, "standalone": FLAG}
-COPY_KEYS = {"vm": {**POLICY_KEYS, **ARCHIVE_KEYS}, "nas": POLICY_KEYS}
+COPY_KEYS = {"vm": {**POLICY_KEYS, **ARCHIVE_KEYS}, "nas": POLICY_KEYS,
+             "cloud": {**POLICY_KEYS, **ARCHIVE_KEYS}}
 # Keys a workload's copy spec rejects with a specific reason (not just "unknown").
 COPY_REJECTS = {"nas": dict.fromkeys(ARCHIVE_KEYS, "NAS has no Vault Archive, so a nas copy takes no archive keys")}
 # Source data: always inherited, never settable in a spec (CLI key names).
 SOURCE_DATA_KEYS = {
     "vm": ("tb", "source-unit", "change", "growth", "forecast-years"),
     "nas": ("tb", "source-unit", "change", "growth", "forecast-years", "type", "items-m", "sources"),
+    "cloud": ("tb", "source-unit", "change", "growth", "forecast-years"),
 }
 COPY_INHERITS = {
     "vm": ("tb", "change", "growth", "forecast_years", "reduction"),
     "nas": ("tb", "change", "growth", "forecast_years", "reduction", "type", "items_m", "sources"),
+    "cloud": ("tb", "change", "growth", "forecast_years", "reduction"),
 }
-COPY_ENGINE = {"vm": "vm", "nas": "nas"}  # source workload -> engine that sizes its copies
+# Source workload -> engine that sizes its copies. VBR writes a cloud copy (a
+# BCJ reading the appliance's vault), so it is a VM request at VBR's block
+# generation for the copy's platform (Azure 10, AWS 30), not the appliance's.
+COPY_ENGINE = {"vm": "vm", "nas": "nas", "cloud": "vm"}
 # CLI defaults of each copy engine, for the policy keys a spec omits.
 COPY_DEFAULTS = {
     "vm": {"days": 30, "weeks": 0, "months": 0, "years": 0, "immut": 30, "platform": "azure",
@@ -582,6 +594,7 @@ def render(a, targets, labelled):
     lines, legend = [], []
     for t in targets:
         s = round_figures(t.figures, t.rounding)
+        s.pop("platform", None)  # already in the target prefix
         lines.append(f"target={t.name} platform={t.args.platform} {fmt_text(s)}")
         if a.points:
             *tiers, legend = compact_points(t.restore_points)

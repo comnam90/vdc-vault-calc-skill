@@ -1,7 +1,7 @@
 {
   "name": "vdc-vault-calc",
-  "description": "Drive the official Veeam calculator to get Veeam Data Cloud Vault and Vault Archive storage figures (TiB) for VM/Agent and NAS/Object backups. Token-efficient CLI + skill. Unofficial.",
-  "version": "0.1.1",
+  "description": "Drive the official Veeam calculator to get Veeam Data Cloud Vault and Vault Archive storage figures (TiB) for VM/Agent and NAS/Object backups, Veeam Backup for Microsoft Azure / for AWS VM backups, and backup copy jobs. Token-efficient CLI + skill. Unofficial.",
+  "version": "0.2.0",
   "author": { "name": "comnam90", "url": "https://github.com/comnam90" },
   "homepage": "https://github.com/comnam90/vdc-vault-calc-skill",
   "repository": "https://github.com/comnam90/vdc-vault-calc-skill",
