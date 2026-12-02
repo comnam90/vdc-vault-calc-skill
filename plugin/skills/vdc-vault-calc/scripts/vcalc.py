@@ -446,27 +446,13 @@ TARGETS["cloud"] = targets_cloud
 def _add_cloud(sub):
     p = sub.add_parser("cloud", help="VB for Azure / VB for AWS VM backups -> Vault")
     p.add_argument("--platform", choices=list(CLOUD_TYPE), required=True)
-    p.add_argument("--tb", type=float, required=True, help="source data size (TiB unless --source-unit tb)")
-    p.add_argument("--source-unit", choices=["tib", "tb"], default="tib",
-                   help="unit of --tb; tb (decimal) is converted to TiB before sizing")
-    p.add_argument("--change", type=float, default=1, help="daily change %% (>= 0.1)")
-    p.add_argument("--reduction", type=float, default=50, help="compress by %%")
-    p.add_argument("--days", type=int, default=30)
-    p.add_argument("--weeks", type=int, default=0)
-    p.add_argument("--months", type=int, default=0)
-    p.add_argument("--years", type=int, default=0)
+    _add_source(p, change=1, reduction=50, change_help="daily change %% (>= 0.1)")
+    _add_retention(p)
     p.add_argument("--immut", type=int, help="immutability days (default --days; may exceed it)")
-    p.add_argument("--growth", type=float, default=0, help="annual growth %%")
-    p.add_argument("--forecast-years", type=int, default=0)
+    _add_growth(p)
     p.add_argument("--archive", action="store_true", help=argparse.SUPPRESS)  # rejected
-    p.add_argument("--format", choices=["text", "json"], default="text")
-    p.add_argument("--points", action="store_true",
-                   help="restore points from a second /VmAgent request (+ points_drift_tb)")
-    p.add_argument("--copy", action="append", metavar="K=V,...",
-                   help="add a VBR backup copy job target (repeatable); see schema")
-    p.add_argument("--raw", action="store_true")
-    p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--base-url")
+    _add_output(p, points_help="restore points from a second /VmAgent request (+ points_drift_tb)")
+    _add_copy(p, "add a VBR backup copy job target (repeatable); see schema")
 
 
 # ---------- backup copy jobs (--copy) ----------
@@ -689,48 +675,65 @@ def fmt_text(summary):
     return " ".join(parts)
 
 
-def _add_common(p):
+def _add_source(p, change, reduction, change_help="daily change %%"):
     p.add_argument("--tb", type=float, required=True, help="source data size (TiB unless --source-unit tb)")
     p.add_argument("--source-unit", choices=["tib", "tb"], default="tib",
                    help="unit of --tb; tb (decimal) is converted to TiB before sizing")
+    p.add_argument("--change", type=float, default=change, help=change_help)
+    p.add_argument("--reduction", type=float, default=reduction, help="compress by %%")
+
+
+def _add_retention(p):
     p.add_argument("--days", type=int, default=30)
     p.add_argument("--weeks", type=int, default=0)
     p.add_argument("--months", type=int, default=0)
     p.add_argument("--years", type=int, default=0)
-    p.add_argument("--immut", type=int, default=30, help="immutability days")
-    p.add_argument("--platform", choices=list(BLOCK_GEN), default="azure")
+
+
+def _add_growth(p):
     p.add_argument("--growth", type=float, default=0, help="annual growth %%")
     p.add_argument("--forecast-years", type=int, default=0)
-    p.add_argument("--window", type=float, default=8, help="backup window hours")
+
+
+def _add_output(p, points_help=None):
     p.add_argument("--format", choices=["text", "json"], default="text")
-    p.add_argument("--points", action="store_true")
+    p.add_argument("--points", action="store_true", help=points_help)
     p.add_argument("--raw", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--base-url")
+
+
+def _add_copy(p, help="add a backup copy job target (repeatable); see schema"):
+    p.add_argument("--copy", action="append", metavar="K=V,...", help=help)
+
+
+def _add_common(p, change, reduction):
+    """Flags shared by the VBR workloads (vm, nas)."""
+    _add_source(p, change, reduction)
+    _add_retention(p)
+    p.add_argument("--immut", type=int, default=VAULT_MIN_IMMUT, help="immutability days")
+    p.add_argument("--platform", choices=list(BLOCK_GEN), default="azure")
+    _add_growth(p)
+    p.add_argument("--window", type=float, default=8, help="backup window hours")
+    _add_output(p)
+    _add_copy(p)
 
 
 def parser():
     ap = argparse.ArgumentParser(prog="vcalc.py", description="Veeam Vault sizing (token-efficient).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     vm = sub.add_parser("vm", help="VM/Agent -> Vault (+ Vault Archive)")
-    _add_common(vm)
-    vm.add_argument("--change", type=float, default=1, help="daily change %%")
-    vm.add_argument("--reduction", type=float, default=50, help="compress by %%")
+    _add_common(vm, change=1, reduction=50)
     vm.add_argument("--archive", action="store_true", help="enable Vault Archive tier")
-    vm.add_argument("--archive-days", type=int, default=90, help="move to archive after N days (>=90)")
-    vm.add_argument("--archive-immut", type=int, default=180, help="Vault Archive immutability days (>=180)")
+    vm.add_argument("--archive-days", type=int, default=ARCHIVE_MIN_MOVE, help="move to archive after N days (>=90)")
+    vm.add_argument("--archive-immut", type=int, default=ARCHIVE_MIN_IMMUT,
+                    help="Vault Archive immutability days (>=180)")
     vm.add_argument("--standalone", action="store_true", help="standalone (full) archives")
-    vm.add_argument("--copy", action="append", metavar="K=V,...",
-                    help="add a backup copy job target (repeatable); see schema")
     nas = sub.add_parser("nas", help="NAS/Object -> Vault")
-    _add_common(nas)
+    _add_common(nas, change=0.5, reduction=10)
     nas.add_argument("--type", choices=["nas", "object"], default="nas")
     nas.add_argument("--items-m", type=int, help="items in millions (default int(tb), like the UI)")
     nas.add_argument("--sources", type=int, default=1)
-    nas.add_argument("--change", type=float, default=0.5, help="daily change %%")
-    nas.add_argument("--reduction", type=float, default=10, help="compress by %%")
-    nas.add_argument("--copy", action="append", metavar="K=V,...",
-                     help="add a backup copy job target (repeatable); see schema")
     _add_cloud(sub)
     sub.add_parser("schema", help="print compact flag/rule reference")
     return ap
