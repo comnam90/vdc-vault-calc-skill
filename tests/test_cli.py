@@ -58,7 +58,7 @@ class TestVmCli(unittest.TestCase):
 
     def test_block_generation_by_platform(self):
         for platform, days in (("azure", 10), ("aws", 30)):
-            _, _, _, fake = run_cli(VM_ARGS + ["--platform", platform])
+            _, _, _, fake = run_cli(["vm", "--tb", "10", "--platform", platform])
             self.assertEqual(fake.calls[0][1]["blockGenerationDays"], days, platform)
 
     def test_base_url_passed_to_transport(self):
