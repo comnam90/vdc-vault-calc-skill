@@ -6,8 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This repo is a Claude Code plugin (and its own marketplace) that ships one skill, `vdc-vault-calc`. The skill drives the official Veeam calculator to get Veeam Data Cloud Vault and Vault Archive storage figures for VM/Agent and NAS/Object workloads. It does **not** give general sizing advice; it only knows how to drive the calculator correctly.
 
-- `skills/vdc-vault-calc/scripts/vcalc.py` is a CLI written for AI agents. It calls the public calculator API (`https://calculator.veeam.com/vse/api`), which needs no auth.
-- `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` make the repo installable as a plugin. The marketplace entry uses `"source": "./"`, so the repo root is the plugin.
+- `plugin/skills/vdc-vault-calc/scripts/vcalc.py` is a CLI written for AI agents. It calls the public calculator API (`https://calculator.veeam.com/vse/api`), which needs no auth.
+- `plugin/` is the installable plugin, with its manifest at `plugin/.claude-plugin/plugin.json`. The marketplace at the root, `.claude-plugin/marketplace.json`, points to it with `"source": "./plugin"`.
+  - Everything outside `plugin/` is for contributors only and never reaches plugin users: tests, CI, docs, the `veeam-kb` MCP in `.mcp.json`, and the project skills in `.claude/skills/`.
+  - Anything placed at a plugin's root (`.mcp.json`, `hooks/`, `agents/`) gets installed for every user, so keep contributor tooling out of `plugin/`.
 
 The main design goal is **token efficiency**. Raw API responses are about 4–8 KB, and the CLI turns them into a single `key=value` line. Keep default output that terse, and put anything bigger behind a flag (`--points`, `--raw`, `--format json`).
 
@@ -18,11 +20,12 @@ Python 3, standard library only. There's no build step, no dependencies and no l
 ```bash
 python3 -m unittest discover -s tests                                   # all tests (offline, use fixtures)
 python3 -m unittest discover -s tests -k test_matches_web_ui_result     # one test
-python3 skills/vdc-vault-calc/scripts/vcalc.py schema                   # flag/rule reference
-python3 skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive --dry-run  # payload only
-python3 skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive  # live: vault_tb=23.8 archive_tb=28.9
-claude plugin validate .                                                # plugin + marketplace manifests
-claude --plugin-dir .                                                   # try the plugin locally
+python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py schema                   # flag/rule reference
+python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive --dry-run  # payload only
+python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive  # live: vault_tb=23.8 archive_tb=28.9
+claude plugin validate .                                                # marketplace manifest
+claude plugin validate plugin                                           # plugin manifest
+claude --plugin-dir plugin                                              # try the plugin locally
 ```
 
 `VCALC_BASE_URL` or `--base-url` points the CLI at another endpoint. Exit codes are 0 (ok), 2 (usage or validation, no API call made) and 3 (API or network error).
@@ -54,7 +57,7 @@ Things that aren't obvious from a single file:
 - `reference.md` is loaded on demand and holds how each result is calculated, how to read `--points` and `--raw`, units, and known limits.
 - `vcalc.py schema` is the single source of truth for flags. Don't repeat flags in the skill files beyond the short key-flags line.
 
-When CLI behaviour changes, update `SCHEMA`, SKILL.md and reference.md together, and bump `version` in `.claude-plugin/plugin.json`, because installed copies only update when it changes. reference.md quotes specific live numbers, so recheck them against the API.
+When CLI behaviour changes, update `SCHEMA`, SKILL.md and reference.md together, and bump `version` in `plugin/.claude-plugin/plugin.json`, because installed copies only update when it changes. reference.md quotes specific live numbers, so recheck them against the API.
 
 ## Verifying behaviour
 
@@ -62,6 +65,11 @@ Always check behaviour against the live public API, which is the only source of 
 - `tests/fixtures/*.json` are real live responses. The VM fixture matches the calculator's web page (23.8 / 28.9). The NAS fixture is a 50 TiB run with default settings.
 - A second NAS case was checked against the web page by hand: `nas --tb 818.55 --change 0.1 --immut 90 --days 180 --weeks 4 --months 12 --years 5 --growth 15.87 --forecast-years 5` gives 2195.7.
 - The scheduled `live` workflow job re-runs both cases weekly, to catch the hosted calculator changing.
+- Use the `veeam-kb` MCP (official Veeam docs, configured in `.mcp.json`, usage in the `veeam-knowledge-service` skill) to check what VBR, VB for Azure and VB for AWS support.
+  - Its index can lag helpcenter.veeam.com by weeks.
+  - Before changing a Vault rule or constant because of a doc, make one fetch of the page you're citing to confirm that sentence: `curl -sL '<url>?ver=13'`, then strip the tags and grep. WebFetch truncates those pages, which are about 1 MB of navigation.
+  - This one-off check is the exception to the skill's "don't scrape helpcenter" guidance, because the index can lag.
+- This repo is public. Cite only public API behaviour and official docs, never internal upstream source.
 
 ## Agent skills
 

@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "vdc-vault-calc",
-      "source": "./",
+      "source": "./plugin",
       "description": "Drive the official Veeam calculator for Veeam Data Cloud Vault / Vault Archive storage figures."
     }
   ]

@@ -20,13 +20,13 @@ Requires Python 3 (standard library only) and outbound HTTPS to `calculator.veea
 ## Use the CLI directly
 
 ```bash
-python3 skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive
+python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive
 # vault_tb=23.8 archive_tb=28.9 immut_overhead_tb=1.6 puts_k_mo_perf=12711/3122 puts_k_mo_arch=2.5/3.33
 
-python3 skills/vdc-vault-calc/scripts/vcalc.py nas --tb 50 --months 12
+python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py nas --tb 50 --months 12
 # vault_tb=74.2 vault_tb_m1=67.5 gfs_tb=13.5 puts_mo=910/2504
 
-python3 skills/vdc-vault-calc/scripts/vcalc.py schema   # all flags, defaults and rules
+python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py schema   # all flags, defaults and rules
 ```
 
 - **Defaults** match the calculator's Vault tab. Add `--format json` for JSON output, `--points` for the restore point layout (VM), or `--dry-run` to see the request without sending it.
@@ -46,8 +46,9 @@ Vault is purchased and metered in **TiB**. The calculator labels its figures "TB
 
 ```bash
 python3 -m unittest discover -s tests   # offline; uses saved calculator responses
-claude plugin validate .
-claude --plugin-dir .                   # load the plugin locally
+claude plugin validate .               # marketplace
+claude plugin validate plugin          # plugin
+claude --plugin-dir plugin             # load the plugin locally
 ```
 
 See `CLAUDE.md` for how the code is put together.
