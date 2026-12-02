@@ -27,7 +27,7 @@ SCHEMA = """vcalc.py vm   --tb N [--change 1] [--reduction 50] [--days 30] [--we
               [--growth 0 --forecast-years 0] [--window 8] [--copy "k=v,..."]...
 vcalc.py nas  --tb N [--type nas|object] [--items-m =int(tb)] [--sources 1] [--change 0.5] [--reduction 10]
               [--days 30] [--weeks 0] [--months 0] [--years 0] [--immut 30] [--platform azure|aws]
-              [--growth 0 --forecast-years 0] [--window 8]
+              [--growth 0 --forecast-years 0] [--window 8] [--copy "k=v,..."]...
 vcalc.py cloud --platform azure|aws --tb N [--change 1] [--reduction 50] [--days 30] [--weeks 0]
               [--months 0] [--years 0] [--immut =days] [--growth 0 --forecast-years 0]
               (VB for Azure / VB for AWS VM backups straight to Vault; --platform required)
@@ -50,12 +50,14 @@ output nas: vault_tb (final), vault_tb_m1 (month 1), gfs_tb, puts_mo (month1/fin
 output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutability), platform
   --points: a second /VmAgent request (same policy, block gen 10/25) supplies the points;
   adds points_drift_tb=<VM total - vault_tb> only when they differ by > 0.05 TiB.
---copy (vm; repeatable): one backup copy job target each, named copy1, copy2, ...; each is
-  its own run, checked with the same rules. Keys: days weeks months years immut platform
-  reduction archive archive-days archive-immut standalone (archive/standalone take no value).
-  Inherited from the source: tb (after --source-unit), change, growth, forecast-years, and
-  reduction unless set. Omitted keys use CLI defaults, NOT the primary's (days 30, no GFS,
-  immut 30, platform azure, archive off, 90/180). Source-data or unknown keys: exit 2.
+--copy (vm, nas; repeatable): one backup copy job target each, named copy1, copy2, ...; each
+  is its own run of the source's engine, checked with its rules. Keys: days weeks months years
+  immut platform reduction; vm also archive archive-days archive-immut standalone
+  (archive/standalone take no value; nas has no Vault Archive, so archive keys exit 2).
+  Inherited from the source: tb (after --source-unit), change, growth, forecast-years (nas also
+  type, items-m, sources), and reduction unless set. Omitted keys use CLI defaults, NOT the
+  primary's (days 30, no GFS, immut 30, platform azure, archive off, 90/180). Source-data or
+  unknown keys: exit 2.
   output: target=<name> platform=<p> <usual keys> per target, then total vault_tb (+archive_tb);
   json {"targets":[...],"total":{...}}; --dry-run/--raw lines: target=<name> path=<endpoint> <json>"""
 
@@ -446,16 +448,26 @@ FLAG = "flag"  # spec key that takes no value
 POLICY_KEYS = {"days": int, "weeks": int, "months": int, "years": int, "immut": int,
                "platform": tuple(BLOCK_GEN), "reduction": float}
 ARCHIVE_KEYS = {"archive": FLAG, "archive-days": int, "archive-immut": int, "standalone": FLAG}
-COPY_KEYS = {"vm": {**POLICY_KEYS, **ARCHIVE_KEYS}}
+COPY_KEYS = {"vm": {**POLICY_KEYS, **ARCHIVE_KEYS}, "nas": POLICY_KEYS}
+# Keys a workload's copy spec rejects with a specific reason (not just "unknown").
+COPY_REJECTS = {"nas": dict.fromkeys(ARCHIVE_KEYS, "NAS has no Vault Archive, so a nas copy takes no archive keys")}
 # Source data: always inherited, never settable in a spec (CLI key names).
-SOURCE_DATA_KEYS = {"vm": ("tb", "source-unit", "change", "growth", "forecast-years")}
-COPY_INHERITS = {"vm": ("tb", "change", "growth", "forecast_years", "reduction")}
-COPY_ENGINE = {"vm": "vm"}  # source workload -> engine that sizes its copies
+SOURCE_DATA_KEYS = {
+    "vm": ("tb", "source-unit", "change", "growth", "forecast-years"),
+    "nas": ("tb", "source-unit", "change", "growth", "forecast-years", "type", "items-m", "sources"),
+}
+COPY_INHERITS = {
+    "vm": ("tb", "change", "growth", "forecast_years", "reduction"),
+    "nas": ("tb", "change", "growth", "forecast_years", "reduction", "type", "items_m", "sources"),
+}
+COPY_ENGINE = {"vm": "vm", "nas": "nas"}  # source workload -> engine that sizes its copies
 # CLI defaults of each copy engine, for the policy keys a spec omits.
 COPY_DEFAULTS = {
     "vm": {"days": 30, "weeks": 0, "months": 0, "years": 0, "immut": 30, "platform": "azure",
            "archive": False, "archive_days": 90, "archive_immut": 180, "standalone": False,
            "window": 8},
+    "nas": {"days": 30, "weeks": 0, "months": 0, "years": 0, "immut": 30, "platform": "azure",
+            "window": 8},
 }
 
 
@@ -470,7 +482,9 @@ def parse_copy(spec, workload):
         kind = allowed.get(key)
         dest = key.replace("-", "_")
         if kind is None:
-            if key in SOURCE_DATA_KEYS[workload]:
+            if key in COPY_REJECTS.get(workload, {}):
+                errs.append(f"{key}: {COPY_REJECTS[workload][key]}")
+            elif key in SOURCE_DATA_KEYS[workload]:
                 errs.append(f"{key} is source data, which a copy always inherits from its source")
             else:
                 errs.append(f"unknown copy key '{key}' (allowed: {', '.join(allowed)})")
@@ -657,6 +671,8 @@ def parser():
     nas.add_argument("--sources", type=int, default=1)
     nas.add_argument("--change", type=float, default=0.5, help="daily change %%")
     nas.add_argument("--reduction", type=float, default=10, help="compress by %%")
+    nas.add_argument("--copy", action="append", metavar="K=V,...",
+                     help="add a backup copy job target (repeatable); see schema")
     _add_cloud(sub)
     sub.add_parser("schema", help="print compact flag/rule reference")
     return ap

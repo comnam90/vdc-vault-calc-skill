@@ -36,10 +36,10 @@ These are minimums VBR enforces; the user can choose higher values.
 - NAS/Object has no Vault Archive option; GFS points add to Vault storage (`gfs_tb`).
 - If the user doesn't specify a value, use the defaults and say which ones you assumed.
 
-## Backup copy jobs (`--copy`, vm)
+## Backup copy jobs (`--copy`, vm and nas)
 Add one `--copy "k=v,..."` per backup copy job target (another region, a long-term copy). The CLI sizes each target as its own run, checks the Vault rules for each, and prints one `target=` line per target plus a `total` line. Report each target, then the total.
-- **Keys:** `days weeks months years immut platform reduction archive archive-days archive-immut standalone` (`archive`, `standalone` take no value).
-- **Inherited:** size, change, growth and forecast always; `reduction` unless set. Don't pass them in the spec.
+- **Keys:** `days weeks months years immut platform reduction`; vm also `archive archive-days archive-immut standalone` (`archive`, `standalone` take no value). NAS has no Vault Archive, so nas specs reject archive keys.
+- **Inherited:** size, change, growth and forecast always (nas also type, items-m, sources); `reduction` unless set. Don't pass them in the spec.
 - **Everything else the copy omits takes the CLI default, not the primary's value** (days 30, no GFS, immut 30, azure). Say so if it matters. Archive usually goes on the long-term copy.
 - **Primary not on Vault** (e.g. on-prem): there's no flag. Run a plain command with the copy's policy.
 
