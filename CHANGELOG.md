@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `vm --archive --platform aws` now exits 2 with "Vault Archive needs an Azure-edition Vault performance tier" and makes no API call. VBR needs an Azure-edition Vault performance tier in front of Vault Archive, and the web UI hides archive for AWS.
+
 ## [0.1.1] - 2026-12-02
 
 ### Changed

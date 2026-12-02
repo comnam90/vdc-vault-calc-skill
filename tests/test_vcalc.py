@@ -87,6 +87,20 @@ class TestVmValidation(unittest.TestCase):
         self.assertEqual(rc, 2)
         post.assert_not_called()
 
+    def test_archive_on_aws_exits_2_no_network(self):
+        err = []
+        with mock.patch.object(vcalc, "post") as post, \
+                mock.patch("sys.stderr") as stderr:
+            stderr.write.side_effect = err.append
+            rc = vcalc.main(VM_ARGS + ["--platform", "aws"])
+        self.assertEqual(rc, 2)
+        post.assert_not_called()
+        self.assertIn("Vault Archive needs an Azure-edition Vault performance tier", "".join(err))
+
+    def test_archive_on_azure_still_valid(self):
+        a = vcalc.parser().parse_args(VM_ARGS + ["--platform", "azure"])
+        vcalc.validate_vm(a)
+
 
 class TestVmSummary(unittest.TestCase):
     def test_matches_web_ui_result(self):

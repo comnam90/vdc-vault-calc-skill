@@ -46,6 +46,7 @@ Things that aren't obvious from a single file:
   - Vault immutability at least 30 days, and Vault Archive immutability at least 180.
   - Archive move period at least 90 days.
   - Vault Archive also needs weeks ≥ 26, months ≥ 6 or years ≥ 1.
+  - Vault Archive needs the Azure platform (an Azure-edition Vault performance tier), so `vm --archive --platform aws` is rejected.
   - Higher values are always allowed, so don't add upper bounds.
 - **The NAS "archive copy" in the API is a disk repository, not Vault Archive.** That's why `nas` has no archive flag.
 - **PUT units differ.** VM PUTs are in thousands, NAS PUTs are raw counts.

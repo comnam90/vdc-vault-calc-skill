@@ -33,7 +33,8 @@ units: all *_tb outputs are TiB (Vault bills in TiB; the API is binary but label
   (NAS arrays, vendor or cloud figures); the CLI converts to TiB (/1.0995). change/reduction/growth are %.
 rules (VBR minimums; higher is allowed): immut>=30 (vm+nas); days>=30 and >=immut.
   --archive (Vault Archive): archive-days>=90, archive-immut>=180,
-  AND (weeks>=26 OR months>=6 OR years>=1).
+  AND (weeks>=26 OR months>=6 OR years>=1), AND --platform azure (Vault Archive
+  needs an Azure-edition Vault performance tier).
   --platform sets block generation: azure=10d, aws=30d.
 rules (nas): no archive tier in Vault NAS; GFS weeks/months/years add to Vault storage.
 output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overhead_tb,
@@ -62,6 +63,8 @@ def validate_vm(a):
     if a.days < a.immut:
         errs.append(f"--days ({a.days}) must be >= --immut ({a.immut})")
     if a.archive:
+        if a.platform != "azure":
+            errs.append("Vault Archive needs an Azure-edition Vault performance tier")
         if a.archive_days < ARCHIVE_MIN_MOVE:
             errs.append(f"--archive-days must be >= {ARCHIVE_MIN_MOVE} for Vault Archive")
         if a.archive_immut < ARCHIVE_MIN_IMMUT:
