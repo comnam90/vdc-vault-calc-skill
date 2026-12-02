@@ -26,9 +26,9 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py cloud --platform aws --tb 31.9 --we
 `--tb` source size, TiB (required; `--source-unit tb` if decimal) · `--change` daily % (vm 1, nas 0.5) · `--reduction` compress % (vm 50, nas 10) · `--days 30` · `--weeks/--months/--years` GFS · `--immut 30` · `--platform azure|aws` · `--growth` % per year + `--forecast-years` · vm only: `--archive`, `--archive-days 90`, `--archive-immut 180`, `--standalone` · `--copy` (below). Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py schema` for every flag, default and rule (~45 lines), only if these aren't enough.
 
 ## Rules (VBR minimums, enforced before calling; higher is allowed; exit 2 = fix the inputs)
-- Vault: `--immut` ≥ 30 days; `--days` ≥ 30 and ≥ `--immut`. Platform only changes block generation (Azure 10 days, AWS 30); AWS usually sizes slightly larger.
+- Vault: `--immut` ≥ 30 days; `--days` ≥ 30 and ≥ `--immut`; vm and cloud `--change` ≥ 0.1. Platform only changes block generation (Azure 10 days, AWS 30); AWS usually sizes slightly larger.
 - Vault Archive (`--archive`): `--archive-days` (move/offload period) ≥ 90, `--archive-immut` ≥ 180 (default 180), **and** one of weeks ≥ 26, months ≥ 6, years ≥ 1. Azure only: Vault Archive needs an Azure-edition Vault performance tier, so `--archive --platform aws` is rejected.
-- `cloud`: `--immut` defaults to `--days` and may exceed it; `--change` ≥ 0.1; block generation is the appliance's (Azure 10, AWS 25). No `--archive`: use a copy (below).
+- `cloud`: `--immut` defaults to `--days` and may exceed it; block generation is the appliance's (Azure 10, AWS 25). No `--archive`: use a copy (below).
 - NAS/Object has no Vault Archive option; GFS points add to Vault storage (`gfs_tb`). If the user doesn't specify a value, use the defaults and say which ones you assumed.
 
 ## Backup copy jobs (`--copy`, vm, nas and cloud)

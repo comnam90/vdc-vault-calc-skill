@@ -43,7 +43,7 @@ There are three workloads:
   - The request is PascalCase and the response camelCase inside `{success, data}`. `vault_tb` is `data.vmResults.objectRes.capacityTB`.
   - The endpoint validates nothing and silently drops misspelled keys (`Immutable` instead of `Immutability` turns immutability off), so tests pin the exact payload.
   - Provider is `Type` 0 (Azure) or 1 (AWS); Google is never sent. The endpoint applies the appliance block generation itself (Azure 10, AWS 25), unlike VBR's 10/30.
-  - `--platform` is required, `--immut` defaults to `--days` and may exceed it, `--archive` is rejected, and `--change` below 0.1 is rejected (0 is read as 1%, and below 0.1 the whole result scales down). `/VmAgent` has the same floor, but `vm` doesn't reject low rates yet; `/Unstructured` doesn't show it.
+  - `--platform` is required, `--immut` defaults to `--days` and may exceed it, `--archive` is rejected, and `--change` below 0.1 is rejected (0 is read as 1%, and below 0.1 the whole result scales down). `/VmAgent` has the same floor, so `vm` rejects it too (`MIN_CHANGE`); `/Unstructured` doesn't show it, so `nas` doesn't.
   - A `cloud` copy is a VBR backup copy job, so `COPY_ENGINE["cloud"]` is `vm`: it posts to `/VmAgent` at VBR block generation (10/30, via `engine_target`'s default, not `CLOUD_BLOCK_GEN`) and is checked with `validate_vm` (immut default 30, archive needs Azure). With `--points`, only the primary carries a `points_req`.
 
 Things that aren't obvious from a single file:

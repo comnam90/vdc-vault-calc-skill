@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `vm --archive --platform aws` now exits 2 with "Vault Archive needs an Azure-edition Vault performance tier" and makes no API call. VBR needs an Azure-edition Vault performance tier in front of Vault Archive, and the web UI hides archive for AWS.
+- `vm --change` below 0.1 now exits 2, as it does for `cloud`. The VM calculator reads 0 as 1% and scales the whole result down below 0.1% (10 TiB at 0.01% gave 0.5 TiB). `nas` is unchanged, because the NAS calculator doesn't do this.
 - The CLI's `User-Agent` now carries the plugin version (`vcalc/0.2.0`, was `vcalc/0.1`).
 
 ## [0.1.1] - 2026-12-02

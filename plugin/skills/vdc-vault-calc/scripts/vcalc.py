@@ -22,6 +22,9 @@ VAULT_MIN_DAYS = 30      # Vault retention, days
 VAULT_MIN_IMMUT = 30     # Vault Foundation/Advanced immutability, days
 ARCHIVE_MIN_IMMUT = 180  # Vault Archive immutability, days
 ARCHIVE_MIN_MOVE = 90    # SOBR archive tier move (offload) period, days
+# /VmAgent and /PublicCloud read daily change 0 as 1%, and below this they scale
+# the whole result down (vm and cloud only; /Unstructured doesn't)
+MIN_CHANGE = 0.1         # daily change, %
 
 SCHEMA = """vcalc.py vm   --tb N [--change 1] [--reduction 50] [--days 30] [--weeks 0] [--months 0] [--years 0]
               [--immut 30] [--platform azure|aws]
@@ -39,13 +42,14 @@ units: all *_tb outputs are TiB (Vault bills in TiB; the API is binary but label
   --tb is TiB by default (VBR reports binary). Add --source-unit tb for decimal TB
   (NAS arrays, vendor or cloud figures); the CLI converts to TiB (/1.0995). change/reduction/growth are %.
 rules (VBR minimums; higher is allowed): immut>=30 (vm+nas); days>=30 and >=immut.
+  change>=0.1 (vm+cloud: the calculator reads 0 as 1% and scales the result down below 0.1%).
   --archive (Vault Archive): archive-days>=90, archive-immut>=180,
   AND (weeks>=26 OR months>=6 OR years>=1), AND --platform azure (Vault Archive
   needs an Azure-edition Vault performance tier).
   --platform sets block generation: azure=10d, aws=30d.
 rules (nas): no archive tier in Vault NAS; GFS weeks/months/years add to Vault storage.
-rules (cloud): immut>=30, days>=30; immut may exceed days. change>=0.1 (the calculator
-  reads 0 as 1% and scales the result down below 0.1%). No --archive: use a VBR copy job.
+rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
+  No --archive: use a VBR copy job.
   Block generation is the appliance's, applied by the calculator: azure=10d, aws=25d.
 output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overhead_tb,
             puts_k_mo perf/arch (first month / steady state, thousands of PUTs)
@@ -111,11 +115,20 @@ def platform_block_gen(a):
 
 # ---------- VM / Agent ----------
 
+def change_problems(a):
+    """The calculator's daily change floor, shared by vm and cloud."""
+    if a.change < MIN_CHANGE:
+        return [f"--change must be >= {MIN_CHANGE}: the calculator reads 0 as 1% and "
+                f"scales the whole result down below {MIN_CHANGE}%"]
+    return []
+
+
 def problems_vm(a, key=cli_flag):
     """VBR's Vault rules for a VM/Agent target, naming settings with key()."""
     errs = []
     if a.tb <= 0:
         errs.append("--tb must be > 0")
+    errs += change_problems(a)
     if a.immut < VAULT_MIN_IMMUT:
         errs.append(f"{key('immut')} must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
     if a.days < VAULT_MIN_DAYS:
@@ -360,7 +373,6 @@ TARGETS = {"vm": targets_vm, "nas": targets_nas}
 
 CLOUD_TYPE = {"azure": 0, "aws": 1}         # Google (2) is never sent
 CLOUD_BLOCK_GEN = {"azure": 10, "aws": 25}  # appliance block generation (also the --points request's)
-CLOUD_MIN_CHANGE = 0.1  # below this the calculator scales the whole result down
 POINTS_DRIFT_TB = 0.05  # report points_drift_tb when the two engines differ by more
 
 
@@ -368,9 +380,7 @@ def validate_cloud(a):
     errs = []
     if a.tb <= 0:
         errs.append("--tb must be > 0")
-    if a.change < CLOUD_MIN_CHANGE:
-        errs.append(f"--change must be >= {CLOUD_MIN_CHANGE}: the calculator reads 0 as 1% and "
-                    f"scales the whole result down below {CLOUD_MIN_CHANGE}%")
+    errs += change_problems(a)
     if a.immut < VAULT_MIN_IMMUT:
         errs.append(f"--immut must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
     if a.days < VAULT_MIN_DAYS:
@@ -706,9 +716,9 @@ def _add_copy(p, help="add a backup copy job target (repeatable); see schema"):
     p.add_argument("--copy", action="append", metavar="K=V,...", help=help)
 
 
-def _add_common(p, change, reduction):
+def _add_common(p, change, reduction, change_help="daily change %%"):
     """Flags shared by the VBR workloads (vm, nas)."""
-    _add_source(p, change, reduction)
+    _add_source(p, change, reduction, change_help)
     _add_retention(p)
     p.add_argument("--immut", type=int, default=VAULT_MIN_IMMUT, help="immutability days")
     p.add_argument("--platform", choices=list(BLOCK_GEN), default="azure")
@@ -722,7 +732,7 @@ def parser():
     ap = argparse.ArgumentParser(prog="vcalc.py", description="Veeam Vault sizing (token-efficient).")
     sub = ap.add_subparsers(dest="cmd", required=True)
     vm = sub.add_parser("vm", help="VM/Agent -> Vault (+ Vault Archive)")
-    _add_common(vm, change=1, reduction=50)
+    _add_common(vm, change=1, reduction=50, change_help="daily change %% (>= 0.1)")
     vm.add_argument("--archive", action="store_true", help="enable Vault Archive tier")
     vm.add_argument("--archive-days", type=int, default=ARCHIVE_MIN_MOVE, help="move to archive after N days (>=90)")
     vm.add_argument("--archive-immut", type=int, default=ARCHIVE_MIN_IMMUT,

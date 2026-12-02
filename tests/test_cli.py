@@ -21,6 +21,22 @@ def compact(obj):
 
 
 class TestVmCli(unittest.TestCase):
+    def test_change_below_floor_exits_2_no_request(self):
+        # /VmAgent reads 0 as 1% and scales the whole result down below 0.1%
+        for c in ("0", "0.05", "0.099"):
+            rc, out, err, fake = run_cli(["vm", "--tb", "10", "--change", c])
+            self.assertEqual((rc, out, fake.calls), (2, "", []), c)
+            self.assertIn("--change must be >= 0.1", err, c)
+
+    def test_change_at_floor_allowed(self):
+        rc, _, _, fake = run_cli(["vm", "--tb", "10", "--change", "0.1"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(fake.calls[0][1]["ChangeRate"], 0.1)
+
+    def test_nas_change_has_no_floor(self):
+        rc, _, _, _ = run_cli(["nas", "--tb", "10", "--change", "0"])
+        self.assertEqual(rc, 0)
+
     def test_text(self):
         rc, out, err, fake = run_cli(VM_ARGS)
         self.assertEqual((rc, out, err), (0, VM_TEXT, ""))
