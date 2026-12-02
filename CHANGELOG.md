@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
+### Added
+
+- `cloud` command: sizes Vault as the direct target of Veeam Backup for Microsoft Azure or Veeam Backup for AWS VM backups, using the object tier of the official VB for Azure/AWS calculator (`/PublicCloud`). It prints `vault_tb=… platform=…`. `--platform azure|aws` is required, and block generation is the appliance's (Azure 10 days, AWS 25).
+- `cloud` enforces the Vault rules before calling the API: `--immut` and `--days` at least 30 (`--immut` defaults to `--days` and may exceed it), and `--change` at least 0.1, because the calculator reads 0 as 1% and scales the whole result down below 0.1%. `--archive` is rejected with a pointer to a backup copy job.
+- `cloud --points` prints the restore point layout in the `vm --points` format, from a second request to the VM calculator with the same policy, the Vault flags and the appliance's block generation (Azure 10 days, AWS 25). `vault_tb` still comes from the VB for Azure/AWS calculator. If the two disagree by more than 0.05 TiB, the output adds `points_drift_tb=<x>`. `--dry-run` and `--raw` show both requests. Without `--points`, only one request is made.
+- `vm --copy "k=v,..."` (repeatable) sizes backup copy job targets in the same command. Each copy is its own run with its own retention, GFS, immutability, platform and archive settings. It inherits the source's size, change, growth and forecast, plus compression unless `reduction` is set; omitted policy keys take the CLI defaults, not the primary's values. Every target is checked before any request, with one error line per failing target, prefixed by its name and listing all its problems; copy rule errors name spec keys (`copy1: days must be >= 30 for Vault`). Output is one `target=<name> platform=<p> ...` line per target plus a `total` line, with matching JSON, `--points`, `--dry-run` and `--raw` forms. Output without `--copy` is unchanged.
+- `nas --copy "k=v,..."` sizes NAS/Object backup copy job targets the same way, each as its own NAS/Object run checked with the NAS rules. A NAS copy also inherits the source's `type`, `items-m` and `sources`. NAS has no Vault Archive, so archive keys in a `nas` copy spec exit 2.
+- `cloud --copy "k=v,..."` sizes a VBR backup copy job of VB for Azure / VB for AWS backups, the only route to Vault Archive for public cloud VMs. Each copy is a VM Vault run at VBR block generation for the copy's platform (Azure 10 days, AWS 30), not the appliance's 10/25, and is checked with the `vm` rules: `immut` defaults to 30, and archive keys are allowed but need `platform=azure`. It inherits the source's size, change, growth and forecast, and compression unless `reduction` is set. With `--points`, the primary keeps its hybrid points request and each copy prints its own VM response's points, with no extra request. The reference doc lists the cloud-to-archive prerequisites (VBR 13.1 with the 13.1 plug-ins, the appliance vault added as an external repository, encryption on the job and the archive tier).
+- The weekly live check now also covers a VM job with a backup copy job to Vault + Vault Archive, the Azure and AWS `cloud` cases with `--points` (failing on `points_drift_tb`, to catch the VB for Azure/AWS calculator drifting from the VM calculator at 10/25 days), and a `cloud` job with a VBR backup copy job to Vault + Vault Archive.
+
+### Changed
+
+- `vm --archive --platform aws` now exits 2 with "Vault Archive needs an Azure-edition Vault performance tier" and makes no API call. VBR needs an Azure-edition Vault performance tier in front of Vault Archive, and the web UI hides archive for AWS.
+- `vm --change` below 0.1 now exits 2, as it does for `cloud`. The VM calculator reads 0 as 1% and scales the whole result down below 0.1% (10 TiB at 0.01% gave 0.5 TiB). `nas` is unchanged, because the NAS calculator doesn't do this.
+- The CLI's `User-Agent` now carries the plugin version (`vcalc/0.2.0`, was `vcalc/0.1`).
+
 ## [0.1.1] - 2026-12-02
 
 ### Changed
@@ -40,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guidance for sizing backup copy jobs as separate runs.
 - Plugin and marketplace manifests, so the repository installs as a Claude Code plugin.
 
-[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/comnam90/vdc-vault-calc-skill/releases/tag/v0.1.0

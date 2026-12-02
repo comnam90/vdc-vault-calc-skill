@@ -18,15 +18,24 @@ Read this when the user asks *why* a number is what it is, or before using `--po
 - **`gfs_tb`** = the weekly, monthly and yearly share of `vault_tb`.
 - **`puts_mo`** = raw PUT counts per month (month 1 / final). Unlike VM, these are *not* thousands.
 
+**Cloud (VB for Azure / VB for AWS VM backups to Vault)**
+- **`vault_tb`** is the VM object (backup) tier from the official VB for Azure/AWS calculator (`/PublicCloud`), including the immutability overhead. No calculator models Vault for these products directly, so say once where the figure comes from.
+- **Block generation is the appliance's**, which the calculator applies itself and can't be overridden: Azure 10 days, AWS 25. VBR writing to Vault uses 10/30 instead (the `vm` and `nas` commands, and a VBR backup copy job of these backups). That's why `cloud --platform aws` sizes a little smaller than `vm --platform aws` for the same policy. For 31.9 TiB, 5W/12M/3Y: `cloud` gives Azure 37.5 and AWS 39.9 TiB, while `vm` gives 37.5 and 40.7.
+- **Immutability** is always on. `--immut` defaults to `--days`, as in the web UI. Above `--days`, each extra day of immutability adds one daily increment, as if retention were that long.
+- **No Vault Archive.** The only route is a VBR backup copy job to a SOBR of Azure-edition Vault plus Vault Archive: `cloud ... --copy "...,archive"` (see Cloud to Vault Archive below).
+- **Change floor.** As of 2026-12-02 the calculator reads `--change 0` as 1% (identical figures), and below 0.1% it scales the whole result down: 10 TiB at 0.05% gives 2.6 TiB, less than one 5 TiB full. From 0.1% up it's linear. The VM calculator (`/VmAgent`) has the same floor (10 TiB, 30 days: 0 and 1% both give 7.2, 0.01 gives 0.5, 0.05 gives 2.6, 0.1 gives 5.2). The CLI rejects `--change` below 0.1 for `vm` and `cloud`, and so for their copies. The NAS calculator (`/Unstructured`) doesn't show it (10 TiB: 0 gives 9.0, 0.05 gives 9.3, 0.1 gives 9.6), so `nas` accepts any change rate.
+- **Not used:** the response's monthly capacity fields, which don't apply AWS's 25-day block generation, and `snapResults` (snapshot storage, out of scope).
+- **Hybrid `--points`.** `/PublicCloud` returns no restore points, so `cloud --points` makes a second request to the VM calculator (`/VmAgent`) with the same policy, the Vault flags and the appliance's block generation (10 or 25), and prints that request's points in the `vm --points` format. `vault_tb` still comes from `/PublicCloud`, and the second request isn't used for PUTs. As of 2026-12-02 the two engines agree exactly, including immutability beyond retention. If the VM total minus the cloud `vault_tb` is more than 0.05 TiB either way (compared unrounded), the first line adds **`points_drift_tb=<x>`** (signed, 2 dp; positive means the VM engine is higher). That means the hosted calculators have drifted apart: quote `vault_tb`, and treat the points layout as approximate. `--dry-run` and `--raw` print both requests or responses, `/PublicCloud` first (with `--copy`, both are labelled `target=primary`). Copies print their own VM response's points and add no request.
+
 ## What moves the numbers
 - **One full backup per tier.** The oldest point in each tier holds a whole full: 15.95 TB for 31.9 TB at 50% reduction. The other GFS points only hold changed blocks: 0.8 TB for a monthly and 2.87 TB for a yearly in the example below. Adding GFS points grows storage roughly linearly; adding a tier adds another full.
-- **Platform.** AWS's 30-day block generation triples the immutability overhead compared with Azure's 10 days. For 31.9 TB with 30 days: Azure 23.0 TB, AWS 26.2 TB. With the GFS and archive example below: Azure 23.8 TB, AWS 27.0 TB, and archive is the same on both (28.9 TB).
-- **Archive tier.** Moving GFS points older than `--archive-days` to Vault Archive takes them out of `vault_tb` but adds a new full in the archive tier. **`--standalone`** makes every archived point a full: 28.9 TB becomes 191.4 TB in the example below. Only use it when the user asks for standalone archives.
+- **Platform.** AWS's 30-day block generation triples the immutability overhead compared with Azure's 10 days. For 31.9 TB with 30 days: Azure 23.0 TB, AWS 26.2 TB. The GFS and archive example below runs on Azure only (see Archive tier).
+- **Archive tier.** Moving GFS points older than `--archive-days` to Vault Archive takes them out of `vault_tb` but adds a new full in the archive tier. **`--standalone`** makes every archived point a full: 28.9 TB becomes 191.4 TB in the example below. Only use it when the user asks for standalone archives. Vault Archive is Azure only: VBR needs an Azure-edition Vault performance tier in front of it, and the web UI hides archive for AWS. The CLI rejects `--archive --platform aws` (exit 2) before calling the API.
 - **Growth.** It compounds annually, so 15.87% over 5 years roughly doubles the source size before sizing.
 - **Immutability periods.** VBR minimums: 30 days for Vault and 180 days for Vault Archive; the archive move period is at least 90 days. Higher values are allowed. Above the minimum, `--immut` doesn't change `vault_tb` as long as retention covers it. `--archive-immut` is sent to the API, but as of 2026-11-16 it only marks which points are immutable; it doesn't change `archive_tb`.
 - **If results change** for the same inputs, the hosted calculator has probably been updated. Report the new figures, and mention that they differ from earlier runs if the user is comparing.
 
-## Reading `--points` (VM only)
+## Reading `--points` (vm and cloud)
 The example used throughout this file is `vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive`, which gives `vault_tb=23.8 archive_tb=28.9`, the same as the web UI:
 ```
 performance(36pts,22.17TB): D1-D6x0.16* W1x0.16* ... D31-D34x0.16 W5/M1x0.8 M2x15.95
@@ -39,8 +48,27 @@ archive(12pts,28.89TB): M3x0.8* ... M12/Y1x2.87* Y2x2.87* Y3x15.95*
 - **D, W, M, Y** = daily, weekly, monthly and yearly. The number is the point's age in days (D) or its position (W, M, Y).
 - The tier totals don't add up to `vault_tb`. `vault_tb` adds the immutability overhead, and points share blocks.
 
+## Backup copy jobs (`--copy`)
+Each `--copy "k=v,..."` adds one target, named `copy1`, `copy2` and so on in the order given. The primary is `primary`.
+- **Independent runs.** Every target is its own request with its own policy and platform: a `vm` copy is a VM request, a `nas` copy is a NAS/Object request, and a `cloud` copy is a VM Vault request, because VBR writes it. A copy to AWS uses VBR's AWS block generation (30 days) even when the primary is on Azure, and a `cloud` copy uses 10/30, not the appliance's 10/25.
+- **Inherited from the source (source data):** `--tb` after `--source-unit` conversion, `--change`, `--growth`, `--forecast-years`, and for `nas` also `--type`, `--items-m` and `--sources` (when `--items-m` is omitted, both targets default to int(tb)). Setting any of them, or `source-unit`, in a spec is rejected: a copy always protects the same data.
+- **NAS copies have no archive.** Vault NAS/Object has no Vault Archive, so `archive`, `archive-days`, `archive-immut` and `standalone` in a `nas` spec exit 2. NAS targets have no `--points`, as for `nas` today.
+- **Compression:** `reduction` is inherited unless the spec sets it, because a BCJ can change compression.
+- **Everything else** falls back to the CLI default, not the primary's value: days 30, no GFS, immut 30, platform azure, archive off, archive-days 90, archive-immut 180, not standalone. The backup window is the default 8 hours; it doesn't affect storage or PUTs (`--window` 2 to 24 all give 23.0 for 31.9 TiB, checked 2026-12-02).
+- **Checking:** every target is checked with its engine's rules before any request: a `cloud` primary with the `cloud` rules, and every copy with the `vm` or `nas` rules. So a `cloud` copy's `immut` defaults to 30 and can't exceed its `days`, and archive needs `platform=azure`. Each failing target prints one `error: <target>: ...` line listing all its problems, spec errors and rule errors together, and the command exits 2. Copy rule errors name spec keys (`copy1: days must be >= 30 for Vault`), while primary errors name flags (`primary: --days ...`). A rule about a key whose value couldn't be parsed is left out, since it would only describe the default. If any request fails, it exits 3 and prints no target or total lines.
+- **Total:** `total vault_tb=... archive_tb=...` sums the unrounded figures, then rounds to 0.1, so it can differ by 0.1 from adding the rounded lines. `archive_tb` appears only when some target has archive. PUTs and overhead aren't totalled.
+- **Other formats:** `--format json` gives `{"targets":[{"target":...,"platform":...,...}],"total":{...}}`. `--points` prints each target's line followed by its tiers, then the total, then the legend once. `--dry-run` and `--raw` print one `target=<name> path=<endpoint> <json>` line per request.
+- **Example** (checked against the live API on 2026-12-02): `vm --tb 31.9 --copy "weeks=5,months=12,years=3,archive"` gives `primary` 23.0, `copy1` 23.8 / 28.9 (the same as the archive example above), and `total vault_tb=46.7 archive_tb=28.9`. `nas --tb 50 --copy "months=12,platform=aws"` gives `primary` 60.8, `copy1` 78.8 (`gfs_tb=13.5`), and `total vault_tb=139.5`. `cloud --platform azure --tb 31.9 --weeks 5 --months 12 --years 3 --copy "weeks=5,months=12,years=3,archive"` gives `primary` 37.5, `copy1` 23.8 / 28.9, and `total vault_tb=61.2 archive_tb=28.9` (37.48 + 23.77, rounded after summing). The primary line keeps the `cloud` keys: `target=primary platform=azure vault_tb=37.5`.
+
+## Cloud to Vault Archive
+A `cloud` copy with `archive` models a VBR backup copy job that reads the appliance's vault and writes to a SOBR of an Azure-edition Vault plus Vault Archive. Mention these prerequisites when archive matters:
+- VBR 13.1 with the 13.1 VB for Azure / VB for AWS plug-ins.
+- The appliance's vault added to VBR as an external repository.
+- Encryption enabled on the backup copy job and on the archive tier.
+- The Vault performance tier must be the Azure edition, so EC2 backups are copied cross-cloud. The CLI rejects archive with `platform=aws`.
+
 ## Where things are in a `--raw` response
-`--raw` prints about 8 KB (VM) or 4 KB (NAS). Pull out only these paths:
+`--raw` prints about 8 KB (VM), 4 KB (NAS) or 2 KB (cloud). Pull out only these paths:
 
 | Workload | Path | Meaning |
 |---|---|---|
@@ -53,6 +81,7 @@ archive(12pts,28.89TB): M3x0.8* ... M12/Y1x2.87* Y2x2.87* Y3x15.95*
 | NAS | `data.primaryRepo.arraySizing` | `incrementTB`, `blockgenOverheadTB`, `weeklyTB`/`monthlyTB`/`yearlyTB` (per point), `capacityGfsTB` |
 | NAS | `data.helper.projectedSourceDataTB` | source size after growth |
 | NAS | `data.proxy`, `cacheRepo`, `repoGtw`, `proxySizing` | compute sizing only, not storage |
+| cloud | `data.vmResults.objectRes.capacityTB` | `vault_tb` |
 
 Errors come back as `{success:false, messages:[...]}` or as `errors{field:[msg]}` with HTTP 400. The CLI flattens both to one line.
 
@@ -69,6 +98,6 @@ Errors come back as `{success:false, messages:[...]}` or as `errors{field:[msg]}
 ## Known limits
 - **NAS has no Vault Archive option.** The API's NAS "archive copy" sizes a disk repository, not Vault Archive, so the CLI doesn't expose it.
 - **`--sources` (NAS) only changes compute sizing**, such as proxy tasks. Storage and PUTs are the same either way.
-- **The calculator has no copy mode.** Size each backup copy target as its own run; SKILL.md explains how.
+- **The public API has no copy mode.** `--copy` sizes each backup copy job target as its own independent run (see Backup copy jobs). Copies are assumed to run daily (immediate mode or daily periodic).
 - **The CLI only sizes Vault.** Other repository types, such as on-prem block storage, a capacity tier or Azure Blob, are out of scope. Use the web calculator for those.
 - **Verified against the web UI on 2026-11-16:** VM, 31.9 TB with 5W/12M/3Y and archive → 23.8 / 28.9 TB. NAS, 818.55 TB with 180d, 4W/12M/5Y, 90-day immutability and 15.87% growth over 5 years → 2,195.7 TB.

@@ -31,8 +31,36 @@ jobs:
           out=$(python plugin/skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive)
           echo "$out"
           echo "$out" | grep -q "^vault_tb=23.8 archive_tb=28.9 "
+      - name: VM to Vault with a backup copy job to Vault + Vault Archive
+        run: |
+          out=$(python plugin/skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --copy "weeks=5,months=12,years=3,archive")
+          echo "$out"
+          echo "$out" | grep -q "^target=primary platform=azure vault_tb=23.0 "
+          echo "$out" | grep -q "^target=copy1 platform=azure vault_tb=23.8 archive_tb=28.9 "
+          echo "$out" | grep -qx "total vault_tb=46.7 archive_tb=28.9"
+      - name: VB for Azure to Vault (cloud) with a VBR backup copy job to Vault + Vault Archive
+        run: |
+          out=$(python plugin/skills/vdc-vault-calc/scripts/vcalc.py cloud --platform azure --tb 31.9 --weeks 5 --months 12 --years 3 --copy "weeks=5,months=12,years=3,archive")
+          echo "$out"
+          echo "$out" | grep -qx "target=primary platform=azure vault_tb=37.5"
+          echo "$out" | grep -q "^target=copy1 platform=azure vault_tb=23.8 archive_tb=28.9 "
+          echo "$out" | grep -qx "total vault_tb=61.2 archive_tb=28.9"
       - name: NAS to Vault
         run: |
           out=$(python plugin/skills/vdc-vault-calc/scripts/vcalc.py nas --tb 818.55 --change 0.1 --immut 90 --days 180 --weeks 4 --months 12 --years 5 --growth 15.87 --forecast-years 5)
           echo "$out"
           echo "$out" | grep -q "^vault_tb=2195.7 "
+      # --points also asks /VmAgent at block generation 10/25; points_drift_tb means
+      # the /PublicCloud object tier no longer equals the VM calculator's figure.
+      - name: VB for Azure to Vault (cloud) + points engine agrees
+        run: |
+          out=$(python plugin/skills/vdc-vault-calc/scripts/vcalc.py cloud --platform azure --tb 31.9 --weeks 5 --months 12 --years 3 --points)
+          echo "$out"
+          if echo "$out" | grep -q points_drift_tb; then exit 1; fi
+          echo "$out" | head -1 | grep -qx "vault_tb=37.5 platform=azure"
+      - name: VB for AWS to Vault (cloud) + points engine agrees
+        run: |
+          out=$(python plugin/skills/vdc-vault-calc/scripts/vcalc.py cloud --platform aws --tb 31.9 --weeks 5 --months 12 --years 3 --points)
+          echo "$out"
+          if echo "$out" | grep -q points_drift_tb; then exit 1; fi
+          echo "$out" | head -1 | grep -qx "vault_tb=39.9 platform=aws"
