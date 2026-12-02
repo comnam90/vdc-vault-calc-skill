@@ -43,3 +43,13 @@ jobs:
           out=$(python plugin/skills/vdc-vault-calc/scripts/vcalc.py nas --tb 818.55 --change 0.1 --immut 90 --days 180 --weeks 4 --months 12 --years 5 --growth 15.87 --forecast-years 5)
           echo "$out"
           echo "$out" | grep -q "^vault_tb=2195.7 "
+      - name: VB for Azure to Vault (cloud)
+        run: |
+          out=$(python plugin/skills/vdc-vault-calc/scripts/vcalc.py cloud --platform azure --tb 31.9 --weeks 5 --months 12 --years 3)
+          echo "$out"
+          echo "$out" | grep -qx "vault_tb=37.5 platform=azure"
+      - name: VB for AWS to Vault (cloud)
+        run: |
+          out=$(python plugin/skills/vdc-vault-calc/scripts/vcalc.py cloud --platform aws --tb 31.9 --weeks 5 --months 12 --years 3)
+          echo "$out"
+          echo "$out" | grep -qx "vault_tb=39.9 platform=aws"

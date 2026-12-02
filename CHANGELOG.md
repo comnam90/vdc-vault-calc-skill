@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `vm --copy "k=v,..."` (repeatable) sizes backup copy job targets in the same command. Each copy is its own run with its own retention, GFS, immutability, platform and archive settings. It inherits the source's size, change, growth and forecast, plus compression unless `reduction` is set; omitted policy keys take the CLI defaults, not the primary's values. Every target is checked before any request, with errors prefixed by the target name. Output is one `target=<name> platform=<p> ...` line per target plus a `total` line, with matching JSON, `--points`, `--dry-run` and `--raw` forms. Output without `--copy` is unchanged.
 - The weekly live check now covers a VM job with a backup copy job to Vault + Vault Archive.
+- `cloud` command: sizes Vault as the direct target of Veeam Backup for Microsoft Azure or Veeam Backup for AWS VM backups, using the object tier of the official VB for Azure/AWS calculator (`/PublicCloud`). It prints `vault_tb=… platform=…`. `--platform azure|aws` is required, and block generation is the appliance's (Azure 10 days, AWS 25).
+- `cloud` enforces the Vault rules before calling the API: `--immut` and `--days` at least 30 (`--immut` defaults to `--days` and may exceed it), and `--change` at least 0.1, because the calculator reads 0 as 1% and scales the whole result down below 0.1%. `--archive` is rejected with a pointer to a backup copy job.
 
 ### Changed
 
