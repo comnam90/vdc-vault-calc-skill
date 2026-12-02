@@ -1,0 +1,19 @@
+# Glossary
+
+**Vault**: Veeam Data Cloud Vault (Foundation or Advanced), the object-storage target this plugin sizes. Purchased and metered in TiB. Minimum immutability is 30 days.
+
+**Vault Archive**: The archive tier of Vault. Minimum immutability is 180 days. Data reaches it only by being offloaded from a scale-out backup repository whose performance or capacity tier is Vault.
+
+**Workload**: What is being protected and where its backup is produced: VM/Agent (by VBR), NAS/Object (by VBR), or Public cloud VM (by Veeam Backup for Microsoft Azure or Veeam Backup for AWS).
+
+**Primary backup**: The first backup of a workload into a target, produced by the job that reads the workload.
+
+**Backup copy job (BCJ)**: A VBR job that copies an existing backup to a further target with its own retention and immutability. The only way to get public cloud VM backups into Vault Archive is a BCJ to a scale-out backup repository built from Vault with Vault Archive.
+
+**Target**: One place backups land that is sized on its own (a Vault, or a Vault with Vault Archive). A sizing result reports one figure per target, plus the total.
+
+**Source data**: The properties of what is being protected: size, daily change, and growth. A backup copy job always has the same source data as the backup it copies.
+
+**Target policy**: What each target sets for itself: retention (days and GFS), immutability, platform, archive settings, and compression. A backup copy job takes compression from its source unless it sets it explicitly. Its other target-policy settings are its own.
+
+**Vault rules**: The minimums VBR enforces for Vault and Vault Archive targets: immutability, archive move period, and the GFS points needed for archiving. The CLI checks them before it calls the calculator.
