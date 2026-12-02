@@ -80,16 +80,34 @@ class TestLiveCases(unittest.TestCase):
         self.assertTrue(cases)
         for case in cases:
             with self.subTest(case=case.get("name")):
-                self.assertLessEqual(set(case), {"name", "args", "lines", "forbid"})
-                self.assertTrue(case["lines"])
                 self.assertIn(case["args"][0], ("vm", "nas", "cloud"))
+                if "status" in case:  # a request case: what the calculator itself accepts or rejects
+                    self.assertLessEqual(set(case), {"name", "args", "set", "status", "message"})
+                    self.assertIn(case["status"], (200, 400))
+                else:
+                    self.assertLessEqual(set(case), {"name", "args", "lines", "forbid"})
+                    self.assertTrue(case["lines"])
 
     def test_cases_pass_validation_offline(self):
         for case in live_cases.load_cases():
             with self.subTest(case=case["name"]):
+                if "status" in case:
+                    # builds offline, and every "set" key exists, so none is silently dropped
+                    self.assertTrue(live_cases.probe.requests_for(case["args"], case.get("set")))
+                    continue
                 with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
                     rc = vcalc.main([*case["args"], "--dry-run"])
                 self.assertEqual(rc, 0, err.getvalue())
+
+    def test_request_case_rejects_unknown_set_key(self):
+        with self.assertRaises(KeyError):
+            live_cases.probe.requests_for(["vm", "--tb", "1"], {"archiveTierDayz": 30})
+
+    def test_request_case_matching(self):
+        case = {"status": 400, "message": "at least 90 days"}
+        self.assertEqual(live_cases.check_request(case, 400, {"messages": ["needs at least 90 days"]}), [])
+        self.assertTrue(live_cases.check_request(case, 200, {"success": True}))
+        self.assertTrue(live_cases.check_request(case, 400, {"messages": ["something else"]}))
 
     def test_line_matching(self):
         case = {"lines": ["vault_tb=37.5 platform=azure"], "forbid": ["points_drift_tb"]}

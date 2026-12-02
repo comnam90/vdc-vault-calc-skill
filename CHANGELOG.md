@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Contributor tooling. None of this is part of the installed plugin:
+  - `tools/probe.py` sends vcalc's own requests with payload fields overridden, and prints chosen response fields, for researching calculator behaviour the CLI can't express;
+  - request cases in `tests/live_cases.json`, run by the weekly live job, which pin the Vault rules the calculator itself enforces (two Vault Archive rejections) and the ones it accepts silently;
+  - CLAUDE.md pointers to the pre-13.2 v13 docs and to the pages that govern SOBR immutability, plus a note in the `veeam-knowledge-service` skill on working around its broken version filter.
+
 ## [0.2.1] - 2026-12-02
 
 ### Changed

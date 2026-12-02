@@ -90,6 +90,8 @@ Full workflow in [reference/sync.md](reference/sync.md). The essentials:
 
 Verified against the running service. Each of these has silently misled an agent.
 
+- **Version filters fail over MCP.** `search_docs` and `get_doc_topic` reject `version="12"`: the value arrives as an int and fails validation. For a specific version, fetch the raw markdown over HTTP instead: `https://knowledge.veeamiq.com/docs/<product>/<version>/<docset>/<topic>.md`, for example `…/docs/vbr/12/userguide/immutability_capacity_tier.md`.
+
 - **On an archived topic, check the `url` before you trust the content.** Every hit carries the source URL it was extracted from. If that URL's product and guide do not match what you asked for, the content is not what the title claims — archive attribution is less reliable than current-version attribution, and a mismatched page arrives looking entirely normal. `breadcrumb` is also more trustworthy than `docset_title` here.
 - **`changes` is a feed, not a sync mechanism.** It is newest-first with no cursor, so a backlog longer than `limit` silently drops the *oldest* entries, and it carries no deletion signal. Use `manifest` as the source of truth.
 - **A rejected parameter is telling you something.** An unknown filter returns 400 naming what the endpoint does accept, rather than a confident unfiltered 200. Read the message instead of dropping the filter.

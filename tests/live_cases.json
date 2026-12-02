@@ -58,5 +58,43 @@
     "args": ["cloud", "--platform", "aws", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--points"],
     "lines": ["vault_tb=39.9 platform=aws"],
     "forbid": ["points_drift_tb"]
+  },
+  {
+    "name": "Calculator rejects a Vault Archive move period under 90 days",
+    "args": ["vm", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--archive"],
+    "set": {"archiveTierDays": 30},
+    "status": 400,
+    "message": "move period of at least 90 days"
+  },
+  {
+    "name": "Calculator rejects Vault Archive when no GFS period keeps 180 days",
+    "args": ["vm", "--tb", "31.9", "--months", "12", "--archive"],
+    "set": {"Monthlies": 3, "retention.gfs.months": 3},
+    "status": 400,
+    "message": "retain 180 days or more"
+  },
+  {
+    "name": "Calculator accepts VM Vault immutability under 30 days",
+    "args": ["vm", "--tb", "31.9"],
+    "set": {"immutablePerfDays": 7},
+    "status": 200
+  },
+  {
+    "name": "Calculator accepts VM Vault retention under 30 days",
+    "args": ["vm", "--tb", "31.9"],
+    "set": {"days": 14, "retention.days": 14},
+    "status": 200
+  },
+  {
+    "name": "Calculator accepts cloud immutability and retention under 30 days",
+    "args": ["cloud", "--platform", "azure", "--tb", "10"],
+    "set": {"VmObjectRetention.Days": 7, "VmImmutabilityDays": 7},
+    "status": 200
+  },
+  {
+    "name": "Calculator accepts NAS immutability and retention under 30 days",
+    "args": ["nas", "--tb", "10"],
+    "set": {"primaryCopy.repo.immutabilityDays": 7, "primaryCopy.retentionDays": 7},
+    "status": 200
   }
 ]
