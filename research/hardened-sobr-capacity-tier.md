@@ -166,6 +166,25 @@ Both checks are skipped when `useVDV` and `isCapTierVDCV` are both false. The AP
    - So with move, the local figure is too low whenever `capacityTierDays` is shorter than the hardened repository's immutability.
    - One possible mitigation for the spec to decide: send `capacityTierDays` ≥ the hardened immutability. With 30, the local tier is 35 points and 32.303 TiB (`move-ctd30`).
 2. **Copy with an immutable capacity tier.** "Veeam Backup & Replication does not delete backup files from the performance extent while their immutable copies exist in the capacity extent" ([Immutability for Capacity Tier](https://helpcenter.veeam.com/docs/vbr/userguide/immutability_capacity_tier.html?ver=13)). The API's local tier doesn't change with `immutableCapDays`: `copy-immcap180` gives 47.934, the same as `copy`.
+**How much this under-sizes the local tier** (31.9 TiB, no GFS unless stated). I used a longer local retention as a stand-in for files that VBR would hold locally:
+
+| Case | API local | Proxy for VBR's hold | Proxy local | Gap |
+|---|---|---|---|---|
+| Copy, days 14, capacity immutability 30 (`copy-d14-ic30`) | 30.07 | local held for immutability + BG = 40 days (`hr-d40-nogfs`) | 34.54 | about 4.5 TiB (13%) |
+| Copy, days 14, capacity immutability 90 (`copy-d14-ic90`) | 30.07 (unchanged) | held about 100 days | not run | larger |
+| Move, window 14, hardened immutability 30, 5W/12M/3Y (`move14`) | 28.95 | window ≥ hardened immutability (`move-ctd30-gfs`) | 32.30 | about 3.3 TiB (12%) |
+
+- **Under move, the docs also say GFS retention is ignored and full files keep the hardened repository's immutability** (Hardened Repository as Performance Extent, above). The API moves GFS points to the capacity tier as usual, so it can't express this either.
+- **When job retention already covers capacity immutability + BG** (days ≥ 40 at 30 / 10), the copy gap is zero: `copy-d40-nogfs` local 34.54 = `hr-d40-nogfs`. Retention below 30 days is allowed on a local hardened repository, but Vault rejects it.
+
+**Archive and capacity-tier immutability.**
+- Behind a hardened performance tier, archive is reached only through the Vault capacity tier. It is always a move at the archive window, which the API itself now forces to ≥ 90 days (finding 6).
+- Raising capacity immutability above the archive window doesn't hold points in the capacity tier. Compare `arch-move-ic120` with `arch-move`, and `arch-copy-ic120` with `arch-copy`:
+  - The capacity tier keeps the same points (29 and 43).
+  - The archive is unchanged: 12 points, 28.869.
+  - Only the flat overhead grows, to 20.735 = (120 + 10) × 0.1595.
+- In the move-window-30 run (`move-ctd30-ip30-gfs-pts`), the capacity-tier dailies are flagged not immutable and its GFS points are flagged immutable. The figures don't change.
+
 3. **Capacity tier GFS immutability.** From 13.2, GFS immutability in the capacity tier extends to the GFS expiration date plus block generation (same page). The API's overhead is a flat (`immutableCapDays` + BG) × increment. All capacity points are flagged `isImmutable`, but no GFS-length overhead is added.
 
 ## Worked live figures (candidates for `tests/live_cases.json`)
