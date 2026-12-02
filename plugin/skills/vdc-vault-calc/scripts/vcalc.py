@@ -341,6 +341,8 @@ def figures_cloud(data, platform):
 
 
 def targets_cloud(a):
+    if a.immut is None:  # like the web UI, immutability defaults to retention
+        a.immut = a.days
     return [Target("vault", "/PublicCloud", validate_cloud, build_cloud,
                    lambda data: figures_cloud(data, a.platform), CLOUD_ROUNDING,
                    block_gen=CLOUD_BLOCK_GEN[a.platform])]
@@ -370,12 +372,6 @@ def _add_cloud(sub):
     p.add_argument("--raw", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--base-url")
-    p.set_defaults(_post_parse=_cloud_defaults)
-
-
-def _cloud_defaults(a):
-    if a.immut is None:
-        a.immut = a.days
 
 
 def check(a, targets):
@@ -497,8 +493,6 @@ def main(argv=None):
     if a.cmd == "schema":
         print(SCHEMA)
         return 0
-    if hasattr(a, "_post_parse"):
-        a._post_parse(a)
     # Pipeline: check every target, build every payload, send every request,
     # then format. Nothing reaches stdout until every request has succeeded.
     targets = TARGETS[a.cmd](a)
