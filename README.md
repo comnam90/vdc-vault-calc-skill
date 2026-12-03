@@ -1,19 +1,39 @@
 # vdc-vault-calc-skill
 
-A Claude Code plugin with one skill that drives the official [Veeam calculator](https://www.veeam.com/calculators/simple/vdc/vault) to get **Veeam Data Cloud Vault** and **Vault Archive** storage figures. It covers VM/Agent and NAS/Object backups, including backup copy targets.
+A Claude Code plugin with one skill that drives the official [Veeam calculator](https://www.veeam.com/calculators/simple/vdc/vault) to get **Veeam Data Cloud Vault** and **Vault Archive** storage figures.
 
 It contains no sizing logic or advice of its own. It teaches an AI agent how to drive the calculator correctly: the right inputs, the Vault rules, units, and how to read the results. The bundled CLI turns the calculator's ~8 KB JSON responses into a single line, so it uses very little of the context window.
 
 > **Unofficial.** This project is not affiliated with, endorsed by, or supported by Veeam Software. Results come from the public calculator and are estimates. Confirm sizing and pricing with Veeam or your partner.
 
-## Install (Claude Code)
+## What it sizes
+
+- **VM/Agent backups** by Veeam Backup & Replication, with optional Vault Archive for long-term GFS
+- **NAS file share and object storage backups** by VBR
+- **VM backups by Veeam Backup for Microsoft Azure / for AWS**
+- **A local hardened repository**, alone or in a SOBR with a Vault capacity tier (the local figure is shown, never counted as Vault)
+- **Backup copy jobs** of any of these to Vault, sized as a second target
+
+Each scenario takes the calculator's inputs: source size, change rate, retention, GFS, immutability, growth, and Azure or AWS edition.
+
+## Install
+
+### Claude desktop app
+
+1. Open **Customize → Plugins**.
+2. Add a marketplace: `comnam90/vdc-vault-calc-skill`.
+3. Install the **vdc-vault-calc** plugin from it.
+
+### Claude Code CLI
 
 ```
 /plugin marketplace add comnam90/vdc-vault-calc-skill
 /plugin install vdc-vault-calc@vdc-vault-calc-skill
 ```
 
-Then ask something like *"How much Vault do I need for 40 TiB of VMs with 30 days, 4 weeklies and 12 monthlies, plus a copy to a second region with 1 yearly?"*
+### Try it
+
+Ask something like *"How much Vault do I need for 40 TiB of VMs with 30 days, 4 weeklies and 12 monthlies, plus a copy to a second region with 1 yearly?"*
 
 Requires Python 3 (standard library only) and outbound HTTPS to `calculator.veeam.com`.
 

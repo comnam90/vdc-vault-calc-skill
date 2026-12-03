@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The marketplace now installs the plugin from the `v0.3.0` release tag.
+- The README lists the scenarios the skill sizes, and how to install it from the Claude desktop app.
+- The marketplace listing describes each scenario, and the plugin's own description is short enough not to be cut off in the plugin UI.
 
 ## [0.3.0] - 2026-12-03
 
