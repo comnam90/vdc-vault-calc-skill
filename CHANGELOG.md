@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `vm --repo hardened` sizes VM/Agent backups to a local hardened repository on its own. It prints `repo=hardened local_tb=… workspace_tb=…`: the local repository's storage, and the working space already inside it. The local figure is never Vault.
+  - `--immut` defaults to 7 and accepts 7–9999 days. `--days` must be at least `--immut`, because the calculator adds nothing for the lock. The Vault 30-day minimums don't apply. The 0.1% change floor does.
+  - `--platform`, the archive options and `--copy` exit 2 with `--repo hardened`.
+  - `--points` adds a `workspace=<x>TB` term to the performance-tier line. `--format json`, `--dry-run` and `--raw` work as for plain `vm`.
+  - `vm` without `--repo`, or with `--repo vault`, is unchanged.
 - Contributor tooling. None of this is part of the installed plugin:
   - `tools/probe.py` sends vcalc's own requests with payload fields overridden, and prints chosen response fields, for researching calculator behaviour the CLI can't express;
   - request cases in `tests/live_cases.json`, run by the weekly live job, which pin the Vault rules the calculator itself enforces (two Vault Archive rejections) and the ones it accepts silently;

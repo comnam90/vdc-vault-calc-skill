@@ -12,6 +12,18 @@ Read this when the user asks *why* a number is what it is, or before using `--po
 - **`capacity_tb`** is only printed when a capacity tier is present. The CLI never enables one.
 - **`puts_k_mo_*`** are thousands of PUTs per month, shown as first month / steady state.
 
+**Hardened repository (`vm --repo hardened`)**
+- **What it sizes:** a VM/Agent primary backup on a local Veeam Hardened Repository (XFS block cloning, immutable), with no Vault. The request turns object storage and the Vault flags off, and block cloning and immutability on.
+- **`local_tb`** = the restore points + the working space. This is the API's `totalStorageTB`, which equals the block-repository disk entry (`diskPurpose` 2). It's on-premises storage, not Vault, so never quote it as Vault or add it to a Vault total. For 31.9 TiB at the defaults, it's 33.4, the same as the web UI's Advanced mode ("Repository 33.4 TB").
+- **`workspace_tb`** = the calculator's working space (the web UI's "Working space", 10.93 TB here). It's already included in `local_tb`, as `immut_overhead_tb` is in `vault_tb`. Here it is about a third of `local_tb`. Two things about it look like calculator quirks, so mention them if the figure is questioned:
+  - **It rises with compression.** It depends only on the source size and `--reduction`: 31.9 TiB at 80% gives `local_tb=26.5 workspace_tb=17.5`, and at 0% it's 0.
+  - **It ignores growth.** The restore points grow and the working space doesn't: 10% over 3 years gives `local_tb=40.9`, with `workspace_tb` still 10.9.
+- **Retention chains.** A block repository keeps whole forward-incremental chains, so 30 days holds 42 points (six weekly chains) where Vault holds 35. Synthetic fulls are block-cloned, so each costs about one increment. GFS points are block-cloned fulls too: 5W/12M/3Y gives `local_tb=47.9`.
+- **Immutability adds nothing.** There's no overhead key: the calculator adds no storage for the lock, at any `--immut`, and only marks which points are locked. Block generation has no effect either, which is why `--platform` is rejected.
+- **Why `--days` ≥ `--immut`.** VBR locks the whole active chain until the last point's date plus the immutability period, and keeps files until their lock expires ([How Immutability Works](https://helpcenter.veeam.com/docs/vbr/userguide/hardened_repository_immutability.html)). The calculator doesn't model that, so a lock longer than retention would give a figure that's silently too low. When retention covers the lock, whole-chain retention also covers the active chain's lock.
+- **Immutability range:** 7–9999 days, the range VBR accepts for a hardened repository ([Add Hardened Repository](https://helpcenter.veeam.com/docs/vbr/userguide/hardened_repository_add_console_repository.html)). The default is 7, as in [Add-VBRBackupRepository](https://helpcenter.veeam.com/docs/vbr/powershell/add-vbrbackuprepository.html). The Vault 30-day minimums don't apply. The 0.1% change floor does.
+- **No PUTs:** a block repository makes no object-storage PUTs.
+
 **NAS/Object**
 - **`vault_tb`** = the steady state after retention fills: primary chain + GFS + block generation overhead. Source size is projected over `--forecast-years` at `--growth`% first.
 - **`vault_tb_m1`** = storage at the end of month 1.
@@ -47,6 +59,7 @@ archive(12pts,28.89TB): M3x0.8* ... M12/Y1x2.87* Y2x2.87* Y3x15.95*
 - **`*`** = immutable at the time shown.
 - **D, W, M, Y** = daily, weekly, monthly and yearly. The number is the point's age in days (D) or its position (W, M, Y).
 - The tier totals don't add up to `vault_tb`. `vault_tb` adds the immutability overhead, and points share blocks.
+- **Hardened repository:** the points are all on the performance tier, and the line ends with **`workspace=<x>TB`**, the working space, which isn't a restore point. The tier total plus the workspace is `local_tb`: `performance(42pts,22.49TB): D1-D7x0.16* D8-D41x0.16 D42x15.95 workspace=10.93TB`.
 
 ## Backup copy jobs (`--copy`)
 Each `--copy "k=v,..."` adds one target, named `copy1`, `copy2` and so on in the order given. The primary is `primary`.
@@ -73,7 +86,8 @@ A `cloud` copy with `archive` models a VBR backup copy job that reads the applia
 | Workload | Path | Meaning |
 |---|---|---|
 | VM | `data.totalStorageTB` | `vault_tb` |
-| VM | `data.repoCompute.compute.volumes[]` | where `diskPurpose`=4: archive, 13: capacity tier, 3: performance tier. `diskGB` is in GB (÷1024 for TB). |
+| VM | `data.repoCompute.compute.volumes[]` | where `diskPurpose`=4: archive, 13: capacity tier, 3: performance tier (Vault), 2: block repository (hardened). `diskGB` is in GB (÷1024 for TB). |
+| VM | `data.workspaceGB` | `workspace_tb` (hardened), in GB |
 | VM | `data.performanceTierImmutabilityTaxGB` | overhead, in GB |
 | VM | `data.transactions.{performance,capacity,archive}TierTransactions.{first,final}MonthTransactions` | thousands of PUTs |
 | VM | `data.restorePoints[]` | `pointType`, `day`, `backupCapacity` (TB), `isFull`, `isGFS`, `isImmutable`, `flags` |
@@ -99,5 +113,5 @@ Errors come back as `{success:false, messages:[...]}` or as `errors{field:[msg]}
 - **NAS has no Vault Archive option.** The API's NAS "archive copy" sizes a disk repository, not Vault Archive, so the CLI doesn't expose it.
 - **`--sources` (NAS) only changes compute sizing**, such as proxy tasks. Storage and PUTs are the same either way.
 - **The public API has no copy mode.** `--copy` sizes each backup copy job target as its own independent run (see Backup copy jobs). Copies are assumed to run daily (immediate mode or daily periodic).
-- **The CLI only sizes Vault.** Other repository types, such as on-prem block storage, a capacity tier or Azure Blob, are out of scope. Use the web calculator for those.
+- **The CLI sizes Vault, plus a local hardened repository as a `vm` primary.** Other repository types, such as other on-prem block storage, a capacity tier or Azure Blob, are out of scope. Use the web calculator for those. A hardened primary can't take `--copy` yet, so size a Vault copy of it with a separate plain `vm` run.
 - **Verified against the web UI on 2026-11-16:** VM, 31.9 TB with 5W/12M/3Y and archive → 23.8 / 28.9 TB. NAS, 818.55 TB with 180d, 4W/12M/5Y, 90-day immutability and 15.87% growth over 5 years → 2,195.7 TB.

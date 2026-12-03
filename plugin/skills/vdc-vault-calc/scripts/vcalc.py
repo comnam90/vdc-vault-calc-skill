@@ -22,12 +22,19 @@ VAULT_MIN_DAYS = 30      # Vault retention, days
 VAULT_MIN_IMMUT = 30     # Vault Foundation/Advanced immutability, days
 ARCHIVE_MIN_IMMUT = 180  # Vault Archive immutability, days
 ARCHIVE_MIN_MOVE = 90    # SOBR archive tier move (offload) period, days
+# Hardened repository immutability range (VBR: "a value between 7 and 9999 days";
+# 7 is the PowerShell default). The local target has no Vault minimums.
+HARDENED_MIN_IMMUT = 7
+HARDENED_MAX_IMMUT = 9999
+# Sent on a hardened repository request, where block generation has no effect
+# (it applies to object storage only); 10 is the web UI's value.
+HARDENED_BLOCK_GEN = 10
 # /VmAgent and /PublicCloud read daily change 0 as 1%, and below this they scale
 # the whole result down (vm and cloud only; /Unstructured doesn't)
 MIN_CHANGE = 0.1         # daily change, %
 
-SCHEMA = """vcalc.py vm   --tb N [--change 1] [--reduction 50] [--days 30] [--weeks 0] [--months 0] [--years 0]
-              [--immut 30] [--platform azure|aws]
+SCHEMA = """vcalc.py vm   --tb N [--repo vault|hardened] [--change 1] [--reduction 50] [--days 30] [--weeks 0]
+              [--months 0] [--years 0] [--immut 30] [--platform azure|aws]
               [--archive [--archive-days 90] [--archive-immut 180] [--standalone]]
               [--growth 0 --forecast-years 0] [--window 8] [--copy "k=v,..."]...
 vcalc.py nas  --tb N [--type nas|object] [--items-m =int(tb)] [--sources 1] [--change 0.5] [--reduction 10]
@@ -47,12 +54,19 @@ rules (VBR minimums; higher is allowed): immut>=30 (vm+nas); days>=30 and >=immu
   AND (weeks>=26 OR months>=6 OR years>=1), AND --platform azure (Vault Archive
   needs an Azure-edition Vault performance tier).
   --platform sets block generation: azure=10d, aws=30d.
+rules (vm --repo hardened: a local hardened repository on its own, no Vault): immut 7-9999
+  (default 7); days>=immut (the calculator adds nothing for the lock); no Vault 30-day minimums;
+  change>=0.1. --platform, --archive, --archive-days, --archive-immut, --standalone and --copy
+  exit 2 (even at their default values).
 rules (nas): no archive tier in Vault NAS; GFS weeks/months/years add to Vault storage.
 rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
   No --archive: use a VBR copy job.
   Block generation is the appliance's, applied by the calculator: azure=10d, aws=25d.
 output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overhead_tb,
             puts_k_mo perf/arch (first month / steady state, thousands of PUTs)
+output vm --repo hardened: repo=hardened local_tb (local storage, not Vault) workspace_tb
+            (working space, already in local_tb); no PUT, overhead or platform keys.
+            --points adds workspace=<x>TB to the performance line.
 output nas: vault_tb (final), vault_tb_m1 (month 1), gfs_tb, puts_mo (month1/final)
 output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutability), platform
   --points: a second /VmAgent request (same policy, block gen 10/25) supplies the points;
@@ -151,6 +165,29 @@ def validate_vm(a):
     raise_problems(problems_vm(a))
 
 
+class Given(argparse.Action):
+    """Store a flag's value and record in args.given that it was typed, since a
+    default can't otherwise be told apart from the same value typed."""
+    def __call__(self, parser, ns, values, option_string=None):
+        setattr(ns, self.dest, values)
+        ns.given = getattr(ns, "given", frozenset()) | {self.dest}
+
+
+def given(a):
+    """The flags typed on the command line that a hardened repository rejects or re-defaults."""
+    typed = set(getattr(a, "given", ()))
+    return typed | {k for k in ("archive", "standalone") if getattr(a, k, False)}
+
+
+def resolve_vm(cli):
+    """vm settings for --repo; the CLI args stay as given. A hardened repository's
+    --immut defaults to its own minimum, not Vault's."""
+    a = argparse.Namespace(**vars(cli))
+    if a.repo == "hardened" and "immut" not in given(a):
+        a.immut = HARDENED_MIN_IMMUT
+    return a
+
+
 def build_vm(a, block_gen=None):
     """VM/Agent payload. block_gen is set by the target; None means the --platform default."""
     if block_gen is None:
@@ -233,6 +270,58 @@ def compact_points(points):
         lines.append(f"{tier}({len(pts)}pts,{total}TB): " + " ".join(parts))
     lines.append("(D1-D6x0.16 = six dailies of 0.16 TB each; W5/M1 = one point with both flags; * = immutable)")
     return lines
+
+
+# ---------- hardened repository (a local block repository, no Vault) ----------
+
+def problems_hardened(a):
+    """VBR's rules for a local hardened repository primary on its own."""
+    errs = []
+    if a.tb <= 0:
+        errs.append("--tb must be > 0")
+    errs += change_problems(a)
+    if not HARDENED_MIN_IMMUT <= a.immut <= HARDENED_MAX_IMMUT:
+        errs.append(f"--immut must be {HARDENED_MIN_IMMUT}-{HARDENED_MAX_IMMUT} days on a hardened repository")
+    if a.days < a.immut:
+        # The calculator adds nothing for a hardened lock, but VBR keeps locked
+        # files past retention, so the figure would be silently too low.
+        errs.append(f"--days ({a.days}) must be >= --immut ({a.immut}): VBR keeps locked backups "
+                    "past retention, which the calculator doesn't size")
+    typed = given(a)
+    if "platform" in typed:
+        errs.append("--platform has no effect on a hardened repository "
+                    "(block generation applies to object storage only)")
+    archive = [f"--{k.replace('_', '-')}" for k in ("archive", "archive_days", "archive_immut", "standalone")
+               if k in typed]
+    if archive:
+        errs.append(f"{', '.join(archive)}: Vault Archive needs a Vault tier in front of it, "
+                    "and a hardened repository on its own has none")
+    if getattr(a, "copy", None):
+        errs.append("--copy with --repo hardened is not supported yet")
+    return errs
+
+
+def validate_hardened(a):
+    raise_problems(problems_hardened(a))
+
+
+def build_hardened(a, block_gen):
+    """VM/Agent payload for a hardened repository: object storage and the Vault
+    flags off, XFS block cloning and immutability on at --immut."""
+    p = build_vm(a, block_gen)
+    p.update({"useVDV": False, "ObjectStorage": False, "isCapTierVDCV": False,
+              "Blockcloning": True, "immutablePerf": True, "immutablePerfDays": a.immut})
+    return p
+
+
+HARDENED_ROUNDING = {"repo": _keep}
+
+
+def figures_hardened(data):
+    """Unrounded hardened repository figures. The local figure is the calculator's
+    total storage (the block-repository disk entry), working space included."""
+    return {"repo": "hardened", "local_tb": float(data.get("totalStorageTB") or 0),
+            "workspace_tb": (data.get("workspaceGB") or 0) / 1024}
 
 
 # ---------- NAS / Object ----------
@@ -344,6 +433,7 @@ class Target:
 ENGINES = {
     "vm": ("/VmAgent", validate_vm, build_vm, figures_vm, VM_ROUNDING),
     "nas": ("/Unstructured", validate_nas, build_nas, figures_nas, NAS_ROUNDING),
+    "hardened": ("/VmAgent", validate_hardened, build_hardened, figures_hardened, HARDENED_ROUNDING),
 }
 
 
@@ -355,7 +445,10 @@ def engine_target(name, engine, args, block_gen=None):
     return Target(name, path, validate, build, figures_of, rounding, block_gen, args=args)
 
 
-def targets_vm(a):
+def targets_vm(cli):
+    a = resolve_vm(cli)
+    if a.repo == "hardened":
+        return [engine_target("primary", "hardened", a, block_gen=HARDENED_BLOCK_GEN)]
     return [engine_target("primary", "vm", a)]
 
 
@@ -608,10 +701,19 @@ def check(targets, labelled):
         raise UsageError(("\n" if labelled else "; ").join(dict.fromkeys(errs)))
 
 
+def points_lines(t):
+    """A target's --points lines. A hardened repository's working space isn't a
+    restore point, so it is added to the first tier line as workspace=<x>TB."""
+    lines = compact_points(t.restore_points)
+    if "workspace_tb" in t.figures and len(lines) > 1:
+        lines[0] += f" workspace={_r2(t.figures['workspace_tb'])}TB"
+    return lines
+
+
 def _target_json(a, t):
     s = round_figures(t.figures, t.rounding)
     if a.points:
-        s["points"] = compact_points(t.restore_points)[:-1]
+        s["points"] = points_lines(t)[:-1]
     return s
 
 
@@ -623,7 +725,7 @@ def render(a, targets, labelled):
             return [json.dumps(_target_json(a, t), separators=(",", ":"))]
         lines = [fmt_text(round_figures(t.figures, t.rounding))]
         if a.points:
-            lines += compact_points(t.restore_points)
+            lines += points_lines(t)
         return lines
     total = {"vault_tb": _r(sum(t.figures["vault_tb"] for t in targets))}
     if any(getattr(t.args, "archive", False) for t in targets):
@@ -637,7 +739,7 @@ def render(a, targets, labelled):
         s.pop("platform", None)  # already in the target prefix
         lines.append(f"target={t.name} platform={t.args.platform} {fmt_text(s)}")
         if a.points:
-            *tiers, legend = compact_points(t.restore_points)
+            *tiers, legend = points_lines(t)
             lines += tiers
             legend = [legend]
     lines.append("total " + fmt_text(total))
@@ -720,8 +822,9 @@ def _add_common(p, change, reduction, change_help="daily change %%"):
     """Flags shared by the VBR workloads (vm, nas)."""
     _add_source(p, change, reduction, change_help)
     _add_retention(p)
-    p.add_argument("--immut", type=int, default=VAULT_MIN_IMMUT, help="immutability days")
-    p.add_argument("--platform", choices=list(BLOCK_GEN), default="azure")
+    p.add_argument("--immut", type=int, default=VAULT_MIN_IMMUT, action=Given,
+                   help="immutability days (vm --repo hardened: default 7)")
+    p.add_argument("--platform", choices=list(BLOCK_GEN), default="azure", action=Given)
     _add_growth(p)
     p.add_argument("--window", type=float, default=8, help="backup window hours")
     _add_output(p)
@@ -733,9 +836,12 @@ def parser():
     sub = ap.add_subparsers(dest="cmd", required=True)
     vm = sub.add_parser("vm", help="VM/Agent -> Vault (+ Vault Archive)")
     _add_common(vm, change=1, reduction=50, change_help="daily change %% (>= 0.1)")
+    vm.add_argument("--repo", choices=["vault", "hardened"], default="vault",
+                    help="primary target: Vault, or a local hardened repository")
     vm.add_argument("--archive", action="store_true", help="enable Vault Archive tier")
-    vm.add_argument("--archive-days", type=int, default=ARCHIVE_MIN_MOVE, help="move to archive after N days (>=90)")
-    vm.add_argument("--archive-immut", type=int, default=ARCHIVE_MIN_IMMUT,
+    vm.add_argument("--archive-days", type=int, default=ARCHIVE_MIN_MOVE, action=Given,
+                    help="move to archive after N days (>=90)")
+    vm.add_argument("--archive-immut", type=int, default=ARCHIVE_MIN_IMMUT, action=Given,
                     help="Vault Archive immutability days (>=180)")
     vm.add_argument("--standalone", action="store_true", help="standalone (full) archives")
     nas = sub.add_parser("nas", help="NAS/Object -> Vault")
