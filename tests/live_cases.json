@@ -89,6 +89,16 @@
     "lines": ["repo=hardened capacity=both platform=azure local_tb=29.0 workspace_tb=10.9 vault_tb=43.4 immut_overhead_tb=6.4"]
   },
   {
+    "name": "SOBR: move window shorter than the hardened lock (two requests; reference.md example)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "move", "--immut", "30"],
+    "lines": ["repo=hardened capacity=move platform=azure local_tb=32.3 workspace_tb=10.9 vault_tb=41.2 immut_overhead_tb=6.4"]
+  },
+  {
+    "name": "SOBR: move window shorter than the hardened lock + Vault Archive (reference.md example)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "move", "--immut", "30", "--archive"],
+    "lines": ["repo=hardened capacity=move platform=azure local_tb=32.3 workspace_tb=10.9 vault_tb=27.4 immut_overhead_tb=6.4 archive_tb=28.9 puts_k_mo_arch=2.5/3.33"]
+  },
+  {
     "name": "SOBR with a backup copy job to Vault (total adds the capacity tier, never local_tb)",
     "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "copy", "--copy", "days=60"],
     "lines": [

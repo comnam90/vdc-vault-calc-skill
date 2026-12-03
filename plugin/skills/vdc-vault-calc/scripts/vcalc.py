@@ -72,7 +72,9 @@ rules (vm --repo hardened: a local hardened repository on its own, no Vault): im
 rules (vm --repo hardened --capacity: a SOBR, hardened repository performance tier + Vault capacity
   tier): the hardened rules above, plus days>=30 and days>=capacity-immut; --capacity-immut 30-999
   (default 30; the Vault capacity tier's lock, separate from --immut). --move-days >=0 (default 14),
-  only with move|both, and for now >= --immut (a shorter window exits 2). --platform sets the capacity
+  only with move|both. A window shorter than --immut sends two requests (one target, one line):
+  local_tb/workspace_tb from window max(move-days, immut), the rest from the real window, plus a
+  stderr "warning: <target>: ..." line (exit 0; pass it on). --platform sets the capacity
   tier's block generation (azure=10d default, aws=30d). --archive adds Vault Archive behind the
   capacity tier, with the --archive rules above (azure only); --standalone works. --archive-immut is
   checked but never sent: the capacity tier's immutability is always --capacity-immut.
@@ -113,7 +115,9 @@ output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutabil
   a SOBR primary carries platform= after capacity=),
   then total vault_tb (+archive_tb), which sums Vault targets only (never local_tb);
   json {"targets":[...],"total":{...}}; --dry-run/--raw lines: target=<name> path=<endpoint> <json>
-  (cloud --points: the primary's /VmAgent points request gets its own line; copies add none)."""
+  (cloud --points: the primary's /VmAgent points request gets its own line; copies add none).
+--dry-run/--raw on a split SOBR: one line per request, tier=capacity (real window) then
+  tier=performance (local window), after target=<name> with --copy, before path=."""
 
 
 class UsageError(Exception):
@@ -293,11 +297,17 @@ def figures_vm(data, a):
 TIER_ORDER = ("performance", "capacity", "archive")  # --points line order
 
 
+def point_tier(p):
+    """The tier a restore point is on, as TIER_ORDER names it (the API's pointType
+    is e.g. "capacityTier"); "?" when the point has none."""
+    return (p.get("pointType") or "?").replace("Tier", "")
+
+
 def compact_points(points):
     """Group restore points per tier into runs of equal size: 'D1-D34x0.16 W1x0.16 ...'."""
     tiers = {}
     for p in sorted(points or [], key=lambda p: p.get("day", 0)):
-        tiers.setdefault(p.get("pointType", "?").replace("Tier", ""), []).append(p)
+        tiers.setdefault(point_tier(p), []).append(p)
     lines = []
     for tier in sorted(tiers, key=lambda t: TIER_ORDER.index(t) if t in TIER_ORDER else len(TIER_ORDER)):
         pts = tiers[tier]
@@ -410,16 +420,11 @@ def problems_sobr(a):
         errs.append(f"--days must be >= {VAULT_MIN_DAYS} for Vault")
     if a.days < a.capacity_immut:
         errs.append(f"--days ({a.days}) must be >= --capacity-immut ({a.capacity_immut})")
-    window_typed = "move_days" in typed_flags(a)
     if a.capacity == "copy":
-        if window_typed:
+        if "move_days" in typed_flags(a):
             errs.append("--move-days needs --capacity move or both (a copy policy has no window)")
     elif a.move_days < 0:
         errs.append("--move-days must be >= 0")
-    elif a.move_days < a.immut:
-        given = a.move_days if window_typed else f"{a.move_days}, the default"
-        errs.append(f"--move-days ({given}) must be >= --immut ({a.immut}): a window shorter "
-                    "than the hardened lock isn't sized yet")
     # Vault Archive is reached through the Vault capacity tier. Its immutability
     # is checked but never sent: the request's one capacity immutability field
     # is the capacity tier's (see build_sobr).
@@ -459,6 +464,38 @@ def figures_sobr(data, a):
     if a.archive:
         out.update(figures_archive(data))
     return out
+
+
+def sobr_split(t):
+    """A move window shorter than the hardened lock: VBR keeps locked backups on
+    the hardened repository until the lock expires, which one request can't size.
+    The target's own request keeps the real window and sizes the Vault capacity
+    tier and archive; a second request with window max(move-days, immut) and no
+    archive sizes the local tier. One target, one line, and a warning."""
+    a = t.args
+    if a.capacity == "copy" or not 0 <= a.move_days < a.immut:
+        return t
+    local = argparse.Namespace(**vars(a))
+    local.move_days, local.archive, local.standalone = a.immut, False, False
+    t.tier, t.point_tiers = "capacity", ("capacity", "archive")
+    add_request(t, engine_target(t.name, "sobr", local, block_gen=t.block_gen), sobr_local_figures,
+                tier="performance", point_tiers=("performance",))
+    t.warning = (f"--immut ({a.immut}) > --move-days ({a.move_days}): locked backups stay on the "
+                 f"hardened repository until their lock expires; local_tb sized with "
+                 f"{indefinite_article(a.immut)} {a.immut}-day window")
+    return t
+
+
+def indefinite_article(n):
+    """'an' before a number read with a vowel sound (8, 11, 18, 80-89, 800-899, ...)."""
+    digits = str(n)
+    an = digits.startswith("8") or (len(digits) % 3 == 2 and digits[:2] in ("11", "18"))
+    return "an" if an else "a"
+
+
+def sobr_local_figures(t, local):
+    """Take the local tier's figures from the split's local request."""
+    t.figures.update({k: local.figures[k] for k in ("local_tb", "workspace_tb")})
 
 
 # ---------- NAS / Object ----------
@@ -527,7 +564,8 @@ def figures_nas(data, a):
 
 @dataclass
 class Target:
-    """One sized place backups land, and the one calculator request that sizes it.
+    """One sized place backups land, and the calculator request that sizes it
+    (plus any extra_requests, which are Targets too; see add_request).
 
     args holds the target's own settings (the CLI args for the primary, the
     resolved copy spec for a copy). The pipeline fills payload, body and figures
@@ -544,7 +582,11 @@ class Target:
     args: object = None
     error: str = None
     local: bool = False  # a local repository primary: its line opens with no platform=
-    points_req: "Target" = None  # a second request whose restore points this target prints
+    extra_requests: list = None  # more requests that size this target (add_request)
+    tier: str = None     # labels this request on --dry-run/--raw when a target sends several
+    point_tiers: tuple = None  # the tiers whose restore points this request supplies (None: all)
+    merge: object = None  # an extra request's fn(target, request), run once every request has figures
+    warning: str = None  # printed to stderr beside the target's result (not on exit 2 or 3)
     payload: dict = None
     body: dict = None
     figures: dict = None
@@ -555,12 +597,22 @@ class Target:
 
     @property
     def requests(self):
-        """The requests that size this target, in order: its own, then its points request."""
-        return [self] + ([self.points_req] if self.points_req else [])
+        """The requests that size this target, in order: its own, then its extra ones."""
+        return [self] + (self.extra_requests or [])
 
     @property
     def restore_points(self):
-        return (self.points_req or self).data.get("restorePoints")
+        """Each tier's points, from the request that sized that tier."""
+        return [p for r in self.requests for p in r.data.get("restorePoints") or []
+                if r.point_tiers is None or point_tier(p) in r.point_tiers]
+
+
+def add_request(t, req, merge, tier=None, point_tiers=None):
+    """Make req one more request that sizes target t (cloud --points, a split SOBR).
+    t's checks already cover it. merge(t, req) folds its figures into t's; tier
+    labels it on --dry-run/--raw; point_tiers are the tiers whose points it supplies."""
+    req.validate, req.merge, req.tier, req.point_tiers = None, merge, tier, point_tiers
+    t.extra_requests = (t.extra_requests or []) + [req]
 
 
 # Engines: the calculator request that sizes a target, by name.
@@ -585,7 +637,7 @@ def engine_target(name, engine, args, block_gen=None):
 def targets_vm(cli):
     a = resolve_vm(cli)
     if a.repo == "hardened" and a.capacity:
-        return [engine_target("primary", "sobr", a)]  # block generation is the Vault capacity tier's
+        return [sobr_split(engine_target("primary", "sobr", a))]  # block generation is the Vault capacity tier's
     if a.repo == "hardened":
         return [engine_target("primary", "hardened", a, block_gen=HARDENED_BLOCK_GEN)]
     return [engine_target("primary", "vm", a)]
@@ -650,9 +702,9 @@ def cloud_points_args(a):
     return v
 
 
-def cloud_points_drift(t):
+def cloud_points_drift(t, points_req):
     """Add points_drift_tb (VM total - cloud vault_tb, unrounded) when the engines disagree."""
-    drift = t.points_req.figures["vault_tb"] - t.figures["vault_tb"]
+    drift = points_req.figures["vault_tb"] - t.figures["vault_tb"]
     if abs(drift) > POINTS_DRIFT_TB:
         t.figures["points_drift_tb"] = drift
 
@@ -668,9 +720,8 @@ def targets_cloud(cli):
         # /PublicCloud returns no restore points, so --points asks the VM engine
         # for the same policy at the appliance's block generation. validate_cloud
         # already checked the inputs (cloud lets immut exceed days; so does /VmAgent).
-        t.points_req = engine_target("primary", "vm", cloud_points_args(a),
-                                     block_gen=CLOUD_BLOCK_GEN[a.platform])
-        t.points_req.validate = None
+        add_request(t, engine_target("primary", "vm", cloud_points_args(a),
+                                     block_gen=CLOUD_BLOCK_GEN[a.platform]), cloud_points_drift)
     return [t]
 
 
@@ -1031,10 +1082,21 @@ def main(argv=None):
     for r in requests:
         r.payload = r.build(r.args, r.block_gen)
 
-    def label(t):
-        return f"target={t.name} path={t.path} " if labelled else ""
+    def label(r):
+        """target= and path= with --copy; tier= on a target that sends one request per tier."""
+        parts = [f"target={r.name}"] if labelled else []
+        parts += [f"tier={r.tier}"] if r.tier else []
+        parts += [f"path={r.path}"] if labelled else []
+        return " ".join(parts) + " " if parts else ""
+
+    def warn():
+        # Only beside a result: a failed request (exit 3) prints nothing but its error.
+        for t in targets:
+            if t.warning:
+                print(f"warning: {t.name}: {t.warning}", file=sys.stderr)
 
     if a.dry_run:
+        warn()
         print("\n".join(label(r) + json.dumps(r.payload, separators=(",", ":")) for r in requests))
         return 0
     try:
@@ -1043,14 +1105,15 @@ def main(argv=None):
     except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 3
+    warn()
     if a.raw:
         print("\n".join(label(r) + json.dumps(r.body, separators=(",", ":")) for r in requests))
         return 0
     for r in requests:
         r.figures = r.figures_of(r.data, r.args)
     for t in targets:
-        if t.points_req:
-            cloud_points_drift(t)
+        for r in t.extra_requests or []:
+            r.merge(t, r)
     print("\n".join(render(a, targets, labelled)))
     return 0
 
