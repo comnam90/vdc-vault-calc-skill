@@ -297,11 +297,17 @@ def figures_vm(data, a):
 TIER_ORDER = ("performance", "capacity", "archive")  # --points line order
 
 
+def point_tier(p):
+    """The tier a restore point is on, as TIER_ORDER names it (the API's pointType
+    is e.g. "capacityTier"); "?" when the point has none."""
+    return (p.get("pointType") or "?").replace("Tier", "")
+
+
 def compact_points(points):
     """Group restore points per tier into runs of equal size: 'D1-D34x0.16 W1x0.16 ...'."""
     tiers = {}
     for p in sorted(points or [], key=lambda p: p.get("day", 0)):
-        tiers.setdefault(p.get("pointType", "?").replace("Tier", ""), []).append(p)
+        tiers.setdefault(point_tier(p), []).append(p)
     lines = []
     for tier in sorted(tiers, key=lambda t: TIER_ORDER.index(t) if t in TIER_ORDER else len(TIER_ORDER)):
         pts = tiers[tier]
@@ -471,10 +477,9 @@ def sobr_split(t):
         return t
     local = argparse.Namespace(**vars(a))
     local.move_days, local.archive, local.standalone = a.immut, False, False
-    req = engine_target(t.name, "sobr", local, block_gen=t.block_gen)
-    req.validate, req.tier, req.point_tiers = None, "performance", ("performance",)
-    t.tier, t.point_tiers, t.extra = "capacity", ("capacity", "archive"), [req]
-    t.finish = sobr_local_figures
+    t.tier, t.point_tiers = "capacity", ("capacity", "archive")
+    add_request(t, engine_target(t.name, "sobr", local, block_gen=t.block_gen), sobr_local_figures,
+                tier="performance", point_tiers=("performance",))
     t.warning = (f"--immut ({a.immut}) > --move-days ({a.move_days}): locked backups stay on the "
                  f"hardened repository until their lock expires; local_tb sized with "
                  f"{indefinite_article(a.immut)} {a.immut}-day window")
@@ -488,10 +493,9 @@ def indefinite_article(n):
     return "an" if an else "a"
 
 
-def sobr_local_figures(t):
+def sobr_local_figures(t, local):
     """Take the local tier's figures from the split's local request."""
-    local = t.extra[0].figures
-    t.figures.update({k: local[k] for k in ("local_tb", "workspace_tb")})
+    t.figures.update({k: local.figures[k] for k in ("local_tb", "workspace_tb")})
 
 
 # ---------- NAS / Object ----------
@@ -560,7 +564,8 @@ def figures_nas(data, a):
 
 @dataclass
 class Target:
-    """One sized place backups land, and the one calculator request that sizes it.
+    """One sized place backups land, and the calculator request that sizes it
+    (plus any extra_requests, which are Targets too; see add_request).
 
     args holds the target's own settings (the CLI args for the primary, the
     resolved copy spec for a copy). The pipeline fills payload, body and figures
@@ -577,11 +582,11 @@ class Target:
     args: object = None
     error: str = None
     local: bool = False  # a local repository primary: its line opens with no platform=
-    extra: list = None   # more requests that size this target (cloud --points, a split SOBR)
+    extra_requests: list = None  # more requests that size this target (add_request)
     tier: str = None     # labels this request on --dry-run/--raw when a target sends several
     point_tiers: tuple = None  # the tiers whose restore points this request supplies (None: all)
-    finish: object = None  # fn(target) run once every request has figures
-    warning: str = None  # printed to stderr once the target passes its checks
+    merge: object = None  # an extra request's fn(target, request), run once every request has figures
+    warning: str = None  # printed to stderr beside the target's result (not on exit 2 or 3)
     payload: dict = None
     body: dict = None
     figures: dict = None
@@ -593,13 +598,21 @@ class Target:
     @property
     def requests(self):
         """The requests that size this target, in order: its own, then its extra ones."""
-        return [self] + (self.extra or [])
+        return [self] + (self.extra_requests or [])
 
     @property
     def restore_points(self):
         """Each tier's points, from the request that sized that tier."""
         return [p for r in self.requests for p in r.data.get("restorePoints") or []
-                if r.point_tiers is None or p.get("pointType", "").replace("Tier", "") in r.point_tiers]
+                if r.point_tiers is None or point_tier(p) in r.point_tiers]
+
+
+def add_request(t, req, merge, tier=None, point_tiers=None):
+    """Make req one more request that sizes target t (cloud --points, a split SOBR).
+    t's checks already cover it. merge(t, req) folds its figures into t's; tier
+    labels it on --dry-run/--raw; point_tiers are the tiers whose points it supplies."""
+    req.validate, req.merge, req.tier, req.point_tiers = None, merge, tier, point_tiers
+    t.extra_requests = (t.extra_requests or []) + [req]
 
 
 # Engines: the calculator request that sizes a target, by name.
@@ -689,9 +702,9 @@ def cloud_points_args(a):
     return v
 
 
-def cloud_points_drift(t):
+def cloud_points_drift(t, points_req):
     """Add points_drift_tb (VM total - cloud vault_tb, unrounded) when the engines disagree."""
-    drift = t.extra[0].figures["vault_tb"] - t.figures["vault_tb"]
+    drift = points_req.figures["vault_tb"] - t.figures["vault_tb"]
     if abs(drift) > POINTS_DRIFT_TB:
         t.figures["points_drift_tb"] = drift
 
@@ -707,9 +720,8 @@ def targets_cloud(cli):
         # /PublicCloud returns no restore points, so --points asks the VM engine
         # for the same policy at the appliance's block generation. validate_cloud
         # already checked the inputs (cloud lets immut exceed days; so does /VmAgent).
-        req = engine_target("primary", "vm", cloud_points_args(a), block_gen=CLOUD_BLOCK_GEN[a.platform])
-        req.validate = None
-        t.extra, t.finish = [req], cloud_points_drift
+        add_request(t, engine_target("primary", "vm", cloud_points_args(a),
+                                     block_gen=CLOUD_BLOCK_GEN[a.platform]), cloud_points_drift)
     return [t]
 
 
@@ -1100,8 +1112,8 @@ def main(argv=None):
     for r in requests:
         r.figures = r.figures_of(r.data, r.args)
     for t in targets:
-        if t.finish:
-            t.finish(t)
+        for r in t.extra_requests or []:
+            r.merge(t, r)
     print("\n".join(render(a, targets, labelled)))
     return 0
 
