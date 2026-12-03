@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `--points` prints the performance line, then a `capacity(…)` line, then an `archive(…)` line with `--archive`. Tiers now always print in the order performance, capacity, archive, and a point the calculator returns with no flags prints as a mutable daily instead of `?`.
   - With `--copy`, the SOBR is `target=primary`, `total vault_tb` adds its capacity tier to the copies, and `total archive_tb` adds its archive.
 - Contributor tooling. None of this is part of the installed plugin:
-  - `tools/probe.py` sends vcalc's own requests with payload fields overridden, and prints chosen response fields, for researching calculator behaviour the CLI can't express;
+  - `tools/probe.py` sends vcalc's own requests with payload fields overridden, and prints chosen response fields, for researching calculator behaviour the CLI can't express; `--save PATH` writes a response body as a test fixture;
+  - a hardened repository and SOBR section in `docs/agents/ui-check.md` (the order to set the Advanced controls, and which payload field each one sets), and a review rule that new request shapes are UI-checked;
   - request cases in `tests/live_cases.json`, run by the weekly live job, which pin the Vault rules the calculator itself enforces (two Vault Archive rejections) and the ones it accepts silently;
   - CLAUDE.md pointers to the pre-13.2 v13 docs and to the pages that govern SOBR immutability, plus a note in the `veeam-knowledge-service` skill on working around its broken version filter;
   - `CODING_STANDARDS.md` now allows a rule's upper bound where VBR documents one.

@@ -28,7 +28,7 @@ Rules a reviewer applies to a diff in this repo. Each one is a judgement call. T
 ## Docs travel together
 
 - **One commit.** A change to CLI behaviour updates `SCHEMA` in `vcalc.py`, SKILL.md and reference.md in the same commit.
-- **Lifted limits leave no trace.** A change that removes a rejection or limit removes every mention of it: `SCHEMA`, SKILL.md, reference.md, and any `## [Unreleased]` CHANGELOG bullet it contradicts (amend that bullet; don't append a correction). Grep for the flag to find them.
+- **Changed behaviour leaves no stale claim.** A change that lifts, narrows or qualifies a flag's behaviour updates every mention of it: `SCHEMA`, SKILL.md, reference.md, and any `## [Unreleased]` CHANGELOG bullet it contradicts (amend that bullet; don't append a correction). Grep for the flag to find them.
 - **Live figures are checked.** A live figure quoted in the docs' prose is one of the cases in `tests/live_cases.json`, run with the command the prose gives, so the weekly job checks it. (Quoted output snippets are checked by a test.)
 - **Changelog entries.** User-visible changes get a CHANGELOG entry under `## [Unreleased]`. Contributor-only changes are marked as not part of the installed plugin.
 - **Public sources only.** Cite only public API behaviour and official Veeam docs, never internal upstream source.
@@ -36,4 +36,5 @@ Rules a reviewer applies to a diff in this repo. Each one is a judgement call. T
 ## Tests
 
 - **Through the entry point.** New behaviour is tested through the CLI with `tests/fake_transport.py`. Tests assert on the exit code, stdout and stderr, and the recorded `(endpoint, payload)` pairs, not on internal helpers.
-- **Live fixtures.** New fixtures are live API responses captured with synthetic inputs.
+- **Live fixtures.** New fixtures are live API responses captured with synthetic inputs, written by `tools/probe.py --save`.
+- **New request shapes are UI-checked.** A PR that sends a payload flag combination no released command sends yet records a web UI check (`docs/agents/ui-check.md`) in its Evidence, or says why it couldn't.
