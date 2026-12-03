@@ -12,8 +12,8 @@
         "source": "git-subdir",
         "url": "comnam90/vdc-vault-calc-skill",
         "path": "plugin",
-        "ref": "v0.2.1",
-        "sha": "0497ddf028a2fefe19d8e137ac139ee5bcbc3056"
+        "ref": "v0.3.0",
+        "sha": "9b5f53c8a6d3384e2212396e10ea0803ed047001"
       },
       "description": "Drive the official Veeam calculator for Veeam Data Cloud Vault / Vault Archive storage figures. Requires Python 3 (install it first on Windows)."
     }
