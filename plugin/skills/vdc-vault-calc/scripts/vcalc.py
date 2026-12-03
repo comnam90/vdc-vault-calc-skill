@@ -22,6 +22,8 @@ VAULT_MIN_DAYS = 30      # Vault retention, days
 VAULT_MIN_IMMUT = 30     # Vault Foundation/Advanced immutability, days
 ARCHIVE_MIN_IMMUT = 180  # Vault Archive immutability, days
 ARCHIVE_MIN_MOVE = 90    # SOBR archive tier move (offload) period, days
+# Vault Archive needs a GFS period that keeps a point 180 days: any one of these
+ARCHIVE_GFS_MIN_WEEKS, ARCHIVE_GFS_MIN_MONTHS, ARCHIVE_GFS_MIN_YEARS = 26, 6, 1
 # Hardened repository immutability range (VBR: "a value between 7 and 9999 days";
 # 7 is the PowerShell default). The local target has no Vault minimums.
 HARDENED_MIN_IMMUT = 7
@@ -61,17 +63,19 @@ rules (VBR minimums; higher is allowed): immut>=30 (vm+nas); days>=30 and >=immu
   change>=0.1 (vm+cloud: the calculator reads 0 as 1% and scales the result down below 0.1%).
   --archive (Vault Archive): archive-days>=90, archive-immut>=180,
   AND (weeks>=26 OR months>=6 OR years>=1), AND --platform azure (Vault Archive
-  needs an Azure-edition Vault performance tier).
+  needs an Azure-edition Vault performance tier, or capacity tier in a SOBR).
   --platform sets block generation: azure=10d, aws=30d.
 rules (vm --repo hardened: a local hardened repository on its own, no Vault): immut 7-9999
   (default 7); days>=immut (the calculator adds nothing for the lock); no Vault 30-day minimums;
   change>=0.1. --platform, --archive, --archive-days, --archive-immut and --standalone
-  exit 2 (even at their default values). --copy adds Vault copies as for vm (copies are always Vault).
+  exit 2 (even at their default values; Vault Archive needs --capacity). --copy adds Vault copies as for vm (copies are always Vault).
 rules (vm --repo hardened --capacity: a SOBR, hardened repository performance tier + Vault capacity
   tier): the hardened rules above, plus days>=30 and days>=capacity-immut; --capacity-immut 30-999
   (default 30; the Vault capacity tier's lock, separate from --immut). --move-days >=0 (default 14),
   only with move|both, and for now >= --immut (a shorter window exits 2). --platform sets the capacity
-  tier's block generation (azure=10d default, aws=30d). Archive options still exit 2.
+  tier's block generation (azure=10d default, aws=30d). --archive adds Vault Archive behind the
+  capacity tier, with the --archive rules above (azure only); --standalone works. --archive-immut is
+  checked but never sent: the capacity tier's immutability is always --capacity-immut.
   --capacity, --move-days and --capacity-immut exit 2 without --repo hardened --capacity.
 rules (nas): no archive tier in Vault NAS; GFS weeks/months/years add to Vault storage.
 rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
@@ -86,8 +90,10 @@ output vm --repo hardened: repo=hardened local_tb (local storage, not Vault) wor
 output vm --repo hardened --capacity: repo=hardened capacity=<policy> platform=<p> local_tb
             workspace_tb vault_tb (Vault capacity tier, overhead included) immut_overhead_tb
             (increment x (capacity-immut + block gen), pre-13.2); no capacity tier PUTs.
-            --points: performance (+workspace) then capacity line. With --copy: target=primary
-            repo=hardened capacity=... platform=... ...; total adds its vault_tb.
+            --archive adds archive_tb puts_k_mo_arch (as for vm).
+            --points: performance (+workspace), capacity, then archive line. With --copy:
+            target=primary repo=hardened capacity=... platform=... ...; total adds its vault_tb
+            (and archive_tb).
 output nas: vault_tb (final), vault_tb_m1 (month 1), gfs_tb, puts_mo (month1/final)
 output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutability), platform
   --points: a second /VmAgent request (same policy, block gen 10/25) supplies the points;
@@ -175,15 +181,25 @@ def problems_vm(a, key=cli_flag):
         errs.append(f"{key('days')} must be >= {VAULT_MIN_DAYS} for Vault")
     if a.days < a.immut:
         errs.append(f"{key('days')} ({a.days}) must be >= {key('immut')} ({a.immut})")
-    if a.archive:
-        if a.platform != "azure":
-            errs.append("Vault Archive needs an Azure-edition Vault performance tier")
-        if a.archive_days < ARCHIVE_MIN_MOVE:
-            errs.append(f"{key('archive-days')} must be >= {ARCHIVE_MIN_MOVE} for Vault Archive")
-        if a.archive_immut < ARCHIVE_MIN_IMMUT:
-            errs.append(f"{key('archive-immut')} must be >= {ARCHIVE_MIN_IMMUT} days (Vault Archive minimum)")
-        if not (a.weeks >= 26 or a.months >= 6 or a.years >= 1):
-            errs.append(f"Vault Archive needs {key('weeks')}>=26 or {key('months')}>=6 or {key('years')}>=1")
+    return errs + archive_problems(a, "performance", key)
+
+
+def archive_problems(a, tier, key=cli_flag):
+    """VBR's Vault Archive rules, when --archive is on. tier names the Vault tier
+    in front of the archive (performance, or a SOBR's capacity tier)."""
+    if not a.archive:
+        return []
+    errs = []
+    if a.platform != "azure":
+        errs.append(f"Vault Archive needs an Azure-edition Vault {tier} tier ({key('platform')} azure)")
+    if a.archive_days < ARCHIVE_MIN_MOVE:
+        errs.append(f"{key('archive-days')} must be >= {ARCHIVE_MIN_MOVE} for Vault Archive")
+    if a.archive_immut < ARCHIVE_MIN_IMMUT:
+        errs.append(f"{key('archive-immut')} must be >= {ARCHIVE_MIN_IMMUT} days (Vault Archive minimum)")
+    if not (a.weeks >= ARCHIVE_GFS_MIN_WEEKS or a.months >= ARCHIVE_GFS_MIN_MONTHS
+            or a.years >= ARCHIVE_GFS_MIN_YEARS):
+        errs.append(f"Vault Archive needs {key('weeks')}>={ARCHIVE_GFS_MIN_WEEKS} or "
+                    f"{key('months')}>={ARCHIVE_GFS_MIN_MONTHS} or {key('years')}>={ARCHIVE_GFS_MIN_YEARS}")
     return errs
 
 
@@ -244,20 +260,29 @@ def _vol_tb(data, purpose):
     return sum(v.get("diskGB", 0) for v in vols if v.get("diskPurpose") == purpose) / 1024
 
 
-VM_ROUNDING = {"puts_k_mo_perf": round, "puts_k_mo_arch": _r2}
+ARCHIVE_ROUNDING = {"puts_k_mo_arch": _r2}
+VM_ROUNDING = {"puts_k_mo_perf": round, **ARCHIVE_ROUNDING}
+
+
+def _puts(data, tier):
+    t = ((data.get("transactions") or {}).get(f"{tier}TierTransactions")) or {}
+    return [t.get("firstMonthTransactions") or 0, t.get("finalMonthTransactions") or 0]
+
+
+def figures_archive(data):
+    """Unrounded Vault Archive figures: its disk entries and its PUTs."""
+    return {"archive_tb": _vol_tb(data, DISK_ARCHIVE), "puts_k_mo_arch": _puts(data, "archive")}
 
 
 def figures_vm(data, a):
     """Unrounded VM/Agent figures from an API response's data."""
-    t = data.get("transactions") or {}
-    pt = t.get("performanceTierTransactions") or {}
-    at = t.get("archiveTierTransactions") or {}
+    arch = figures_archive(data)
     out = {
         "vault_tb": float(data.get("totalStorageTB") or 0),
-        "archive_tb": _vol_tb(data, DISK_ARCHIVE),
+        "archive_tb": arch["archive_tb"],
         "immut_overhead_tb": (data.get("performanceTierImmutabilityTaxGB") or 0) / 1024,
-        "puts_k_mo_perf": [pt.get("firstMonthTransactions") or 0, pt.get("finalMonthTransactions") or 0],
-        "puts_k_mo_arch": [at.get("firstMonthTransactions") or 0, at.get("finalMonthTransactions") or 0],
+        "puts_k_mo_perf": _puts(data, "performance"),
+        "puts_k_mo_arch": arch["puts_k_mo_arch"],
     }
     cap = _vol_tb(data, DISK_CAPACITY)
     if cap:
@@ -346,7 +371,7 @@ def problems_hardened(a):
     archive = archive_flags_typed(a)
     if archive:
         errs.append(f"{', '.join(archive)}: Vault Archive needs a Vault tier in front of it, "
-                    "and a hardened repository on its own has none")
+                    "and a hardened repository on its own has none (add --capacity)")
     return errs + capacity_flag_problems(a)
 
 
@@ -395,10 +420,10 @@ def problems_sobr(a):
         given = a.move_days if window_typed else f"{a.move_days}, the default"
         errs.append(f"--move-days ({given}) must be >= --immut ({a.immut}): a window shorter "
                     "than the hardened lock isn't sized yet")
-    archive = archive_flags_typed(a)
-    if archive:
-        errs.append(f"{', '.join(archive)}: Vault Archive behind a Vault capacity tier isn't sized yet")
-    return errs
+    # Vault Archive is reached through the Vault capacity tier. Its immutability
+    # is checked but never sent: the request's one capacity immutability field
+    # is the capacity tier's (see build_sobr).
+    return errs + archive_problems(a, "capacity")
 
 
 def validate_sobr(a):
@@ -407,7 +432,9 @@ def validate_sobr(a):
 
 def build_sobr(a, block_gen):
     """VM/Agent payload for a SOBR: the hardened repository request plus a Vault
-    capacity tier with its policy, move window and its own immutability."""
+    capacity tier with its policy, move window and its own immutability, and
+    Vault Archive as build_vm sends it. immutableCapDays is always the capacity
+    tier's: sending the archive's (as build_vm does) inflates the capacity tier."""
     p = build_hardened(a, block_gen)
     p.update({"isCapTierVDCV": True,
               "copyCapacityTierEnabled": a.capacity in ("copy", "both"),
@@ -418,16 +445,20 @@ def build_sobr(a, block_gen):
     return p
 
 
-SOBR_ROUNDING = {"repo": _keep, "capacity": _keep, "platform": _keep}
+SOBR_ROUNDING = {"repo": _keep, "capacity": _keep, "platform": _keep, **ARCHIVE_ROUNDING}
 
 
 def figures_sobr(data, a):
     """Unrounded SOBR figures. totalStorageTB is the local tier only; the Vault
-    capacity tier is its own disk entry, immutability overhead included."""
-    return {"repo": "hardened", "capacity": a.capacity, "platform": a.platform,
-            **figures_hardened(data, a),
-            "vault_tb": _vol_tb(data, DISK_CAPACITY),
-            "immut_overhead_tb": (data.get("capacityTierImmutabilityTaxGB") or 0) / 1024}
+    capacity tier is its own disk entry, immutability overhead included. With
+    --archive, Vault Archive is reported as for vm; capacity tier PUTs never are."""
+    out = {"repo": "hardened", "capacity": a.capacity, "platform": a.platform,
+           **figures_hardened(data, a),
+           "vault_tb": _vol_tb(data, DISK_CAPACITY),
+           "immut_overhead_tb": (data.get("capacityTierImmutabilityTaxGB") or 0) / 1024}
+    if a.archive:
+        out.update(figures_archive(data))
+    return out
 
 
 # ---------- NAS / Object ----------

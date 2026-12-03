@@ -21,9 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `vm --repo hardened --capacity copy|move|both` sizes a SOBR with the hardened repository as its performance tier and Vault as its capacity tier (topology B). It prints `repo=hardened capacity=<policy> platform=<p> local_tb=… workspace_tb=… vault_tb=… immut_overhead_tb=…`, where `vault_tb` is the Vault capacity tier.
   - `--move-days` (default 14, move and both only) is the move window; for now it must be at least `--immut`. `--capacity-immut` (default 30, 30–999) is the capacity tier's immutability. `--days` must be at least 30 and at least `--capacity-immut`.
   - `--platform` sets the capacity tier's block generation (Azure 10, AWS 30).
-  - `immut_overhead_tb` is the calculator's capacity tier overhead, increment × (capacity immutability + block generation), the pre-13.2 model. Capacity tier PUTs aren't printed until they're verified. Vault Archive isn't available behind the capacity tier yet.
-  - `--points` prints the performance line, then a `capacity(…)` line. Tiers now always print in the order performance, capacity, archive, and a point the calculator returns with no flags prints as a mutable daily instead of `?`.
-  - With `--copy`, the SOBR is `target=primary` and `total vault_tb` adds its capacity tier to the copies.
+  - `immut_overhead_tb` is the calculator's capacity tier overhead, increment × (capacity immutability + block generation), the pre-13.2 model. Capacity tier PUTs aren't printed until they're verified.
+  - `--archive` adds Vault Archive behind the capacity tier, and the line adds `archive_tb=… puts_k_mo_arch=…`. It needs `--platform azure`, and the usual archive rules apply; `--standalone` works. `--archive-immut` is checked but not sent, because the request's one capacity immutability field is the capacity tier's, and sending the archive's inflated it. Without `--capacity`, the archive options exit 2.
+  - `--points` prints the performance line, then a `capacity(…)` line, then an `archive(…)` line with `--archive`. Tiers now always print in the order performance, capacity, archive, and a point the calculator returns with no flags prints as a mutable daily instead of `?`.
+  - With `--copy`, the SOBR is `target=primary`, `total vault_tb` adds its capacity tier to the copies, and `total archive_tb` adds its archive.
 - Contributor tooling. None of this is part of the installed plugin:
   - `tools/probe.py` sends vcalc's own requests with payload fields overridden, and prints chosen response fields, for researching calculator behaviour the CLI can't express;
   - request cases in `tests/live_cases.json`, run by the weekly live job, which pin the Vault rules the calculator itself enforces (two Vault Archive rejections) and the ones it accepts silently;
@@ -38,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The marketplace now installs the plugin from the latest release tag (`v0.2.1`) instead of main. Before this, a new install got main's unreleased code under the current version number.
+- The Vault Archive Azure-only error now names the setting to change: `(--platform azure)`, or `(platform azure)` in a copy spec.
 
 ## [0.2.1] - 2026-12-02
 
