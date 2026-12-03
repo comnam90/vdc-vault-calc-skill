@@ -267,12 +267,6 @@ class TestSobrRules(unittest.TestCase):
     def test_move_days_must_not_be_negative(self):
         self.assertIn("--move-days must be >= 0", self.rejected(MOVE + ["--move-days", "-1"]))
 
-    def test_a_window_shorter_than_the_lock_is_not_sized_yet(self):
-        err = self.rejected(MOVE + ["--immut", "30"])
-        self.assertIn("--move-days (14, the default) must be >= --immut (30)", err)
-        err = self.rejected(MOVE + ["--immut", "30", "--move-days", "21"])
-        self.assertIn("--move-days (21) must be >= --immut (30)", err)
-
     def test_a_window_equal_to_the_lock_is_sized(self):
         rc, _, _, fake = run_cli(MOVE + ["--move-days", "14"], RESPONSES)
         self.assertEqual((rc, fake.calls[0][1]["capacityTierDays"]), (0, 14))
@@ -320,9 +314,7 @@ class TestSobrRules(unittest.TestCase):
         err = self.rejected(MOVE + ["--days", "20", "--capacity-immut", "25", "--move-days", "7"])
         self.assertEqual(err.count("error: "), 1)
         self.assertEqual(err, "error: --capacity-immut must be 30-999 days (Vault capacity tier); "
-                              "--days must be >= 30 for Vault; --days (20) must be >= --capacity-immut (25); "
-                              "--move-days (7) must be >= --immut (14): a window shorter than the "
-                              "hardened lock isn't sized yet\n")
+                              "--days must be >= 30 for Vault; --days (20) must be >= --capacity-immut (25)\n")
 
 
 if __name__ == "__main__":
