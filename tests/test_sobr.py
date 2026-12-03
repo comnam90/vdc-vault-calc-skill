@@ -5,6 +5,8 @@ Fixtures are live responses to 31.9 TiB, 30 days, 5W/12M/3Y with --capacity-immu
 vm_sobr_copy[_aws].json is `--capacity copy`, and vm_sobr_move[_aws].json and
 vm_sobr_both[_aws].json are `--capacity move|both --immut 14 --move-days 14`
 (a window equal to the lock). `_aws` is block generation 30, the rest 10.
+vm_sobr_{move,copy}_archive.json add `--archive` to `--capacity move|copy` at the
+defaults (--immut 7, --move-days 14, archive window 90).
 """
 import json
 import unittest
@@ -20,6 +22,8 @@ def by_payload(payload):
         return "vm_hardened.json"
     policy = {(True, False): "copy", (False, True): "move", (True, True): "both"}[
         (payload["copyCapacityTierEnabled"], payload["moveCapacityTierEnabled"])]
+    if payload["archiveTierEnabled"]:
+        return f"vm_sobr_{policy}_archive.json"
     return f"vm_sobr_{policy}{'_aws' if payload['blockGenerationDays'] == 30 else ''}.json"
 
 
@@ -171,6 +175,74 @@ class TestSobrWithCopies(unittest.TestCase):
         self.assertEqual(doc["total"], {"vault_tb": 66.4})
 
 
+ARCHIVE_LINES = {
+    "move": LINES["move"].replace("vault_tb=41.2", "vault_tb=27.4") + " archive_tb=28.9 puts_k_mo_arch=2.5/3.33",
+    "copy": LINES["copy"].replace("vault_tb=43.4", "vault_tb=29.7") + " archive_tb=28.9 puts_k_mo_arch=2.5/3.33",
+}
+MOVE_ARCHIVE = HARDENED + ["--capacity", "move", "--archive"]
+COPY_ARCHIVE = COPY + ["--archive"]
+
+
+class TestSobrArchive(unittest.TestCase):
+    def test_the_sobr_line_adds_the_archive_tier(self):
+        for policy, argv in (("move", MOVE_ARCHIVE), ("copy", COPY_ARCHIVE)):
+            rc, out, err, fake = run_cli(argv, RESPONSES)
+            self.assertEqual((rc, out, err), (0, ARCHIVE_LINES[policy] + "\n", ""), policy)
+            self.assertEqual(fake.endpoints, ["/VmAgent"])
+
+    def test_archive_is_sent_with_the_capacity_tier_immutability(self):
+        _, _, _, plain = run_cli(HARDENED + ["--capacity", "move"], RESPONSES)
+        rc, _, _, fake = run_cli(MOVE_ARCHIVE + ["--archive-days", "120", "--archive-immut", "365"], RESPONSES)
+        self.assertEqual(rc, 0)
+        sent, alone = fake.calls[0][1], plain.calls[0][1]
+        self.assertEqual({k: v for k, v in sent.items() if alone[k] != v},
+                         {"archiveTierEnabled": True, "archiveTierDays": 120})
+        self.assertEqual((sent["immutableCap"], sent["immutableCapDays"]), (True, 30))
+
+    def test_archive_immutability_never_replaces_the_capacity_immutability(self):
+        _, _, _, fake = run_cli(COPY_ARCHIVE + ["--capacity-immut", "60", "--days", "60",
+                                                "--archive-immut", "200"], RESPONSES)
+        self.assertEqual(fake.calls[0][1]["immutableCapDays"], 60)
+
+    def test_standalone_archives_are_sent(self):
+        rc, _, _, fake = run_cli(MOVE_ARCHIVE + ["--standalone"], RESPONSES)
+        self.assertEqual(rc, 0)
+        sent = fake.calls[0][1]
+        self.assertEqual((sent["archiveTierEnabled"], sent["archiveTierStandalone"]), (True, True))
+
+    def test_json_adds_the_archive_keys(self):
+        rc, out, _, _ = run_cli(MOVE_ARCHIVE + ["--format", "json"], RESPONSES)
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out), {
+            "repo": "hardened", "capacity": "move", "platform": "azure", "local_tb": 29.0,
+            "workspace_tb": 10.9, "vault_tb": 27.4, "immut_overhead_tb": 6.4,
+            "archive_tb": 28.9, "puts_k_mo_arch": [2.5, 3.33]})
+
+    def test_points_add_an_archive_line_after_the_capacity_line(self):
+        rc, out, _, _ = run_cli(MOVE_ARCHIVE + ["--points"], RESPONSES)
+        self.assertEqual(rc, 0)
+        lines = out.splitlines()
+        self.assertEqual(lines[0], ARCHIVE_LINES["move"])
+        self.assertTrue(lines[1].startswith("performance(14pts,"), lines[1])
+        self.assertTrue(lines[1].endswith(" workspace=10.93TB"), lines[1])
+        self.assertTrue(lines[2].startswith("capacity(29pts,"), lines[2])
+        self.assertTrue(lines[3].startswith("archive(12pts,"), lines[3])
+        self.assertTrue(lines[4].startswith("(D1-D6x0.16"))
+        self.assertEqual(len(lines), 5)
+
+    def test_with_copies_total_sums_every_archive(self):
+        responses = {"/VmAgent": lambda p: "vm_vault_archive.json" if p["ObjectStorage"] else by_payload(p)}
+        rc, out, err, fake = run_cli(MOVE_ARCHIVE + ["--copy", "weeks=5,months=12,years=3,archive"], responses)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(fake.endpoints, ["/VmAgent", "/VmAgent"])
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "target=primary " + ARCHIVE_LINES["move"])
+        self.assertTrue(lines[1].startswith("target=copy1 platform=azure vault_tb=23.8 archive_tb=28.9 "), lines[1])
+        # vault 27.434 + 23.766 = 51.2; archive 28.8695 + 28.8695 = 57.7; local 29.0 never added
+        self.assertEqual(lines[2], "total vault_tb=51.2 archive_tb=57.7")
+        self.assertEqual(len(lines), 3)
+
+
 class TestSobrRules(unittest.TestCase):
     def rejected(self, argv):
         rc, out, err, fake = run_cli(argv, RESPONSES)
@@ -227,11 +299,21 @@ class TestSobrRules(unittest.TestCase):
         self.assertIn("--platform has no effect on a hardened repository",
                       self.rejected(HARDENED + ["--platform", "aws"]))
 
-    def test_archive_not_yet_sized_behind_a_capacity_tier(self):
-        for flag in (["--archive"], ["--archive-days", "90"], ["--archive-immut", "180"], ["--standalone"]):
-            err = self.rejected(COPY + flag)
-            self.assertIn("Vault Archive behind a Vault capacity tier isn't sized yet", err, flag)
-            self.assertNotIn("has none", err)
+    def test_archive_needs_an_azure_capacity_tier(self):
+        err = self.rejected(MOVE_ARCHIVE + ["--platform", "aws"])
+        self.assertEqual(err, "error: Vault Archive needs an Azure-edition Vault capacity tier\n")
+
+    def test_archive_rules_apply_behind_a_capacity_tier(self):
+        err = self.rejected(HARDENED[:5] + ["--months", "3", "--capacity", "move", "--archive",
+                                             "--archive-days", "89", "--archive-immut", "179"])
+        self.assertEqual(err, "error: --archive-days must be >= 90 for Vault Archive; "
+                              "--archive-immut must be >= 180 days (Vault Archive minimum); "
+                              "Vault Archive needs --weeks>=26 or --months>=6 or --years>=1\n")
+
+    def test_archive_at_the_rule_minimums_is_sized(self):
+        for gfs in (["--weeks", "26"], ["--months", "6"], ["--years", "1"]):
+            rc, _, err, _ = run_cli(HARDENED[:5] + gfs + ["--capacity", "copy", "--archive"], RESPONSES)
+            self.assertEqual((rc, err), (0, ""), gfs)
 
     def test_every_problem_in_one_error(self):
         err = self.rejected(MOVE + ["--days", "20", "--capacity-immut", "25", "--move-days", "7"])

@@ -121,7 +121,7 @@ class TestHardenedRules(unittest.TestCase):
                               "retention, which the calculator doesn't size; --platform has no effect on a "
                               "hardened repository (block generation applies to object storage only); "
                               "--archive, --archive-days: Vault Archive needs a Vault tier in front of it, "
-                              "and a hardened repository on its own has none\n")
+                              "and a hardened repository on its own has none (add --capacity)\n")
 
     def test_vault_flags_still_accepted_on_vault(self):
         rc, _, _, _ = run_cli(["vm", "--repo", "vault", "--tb", "31.9", "--platform", "azure", "--archive",
