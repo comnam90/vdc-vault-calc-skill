@@ -44,6 +44,15 @@
     "lines": ["repo=hardened local_tb=40.9 workspace_tb=10.9"]
   },
   {
+    "name": "VM to a local hardened repository with a backup copy job to Vault + Vault Archive (topology A)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--copy", "weeks=5,months=12,years=3,archive"],
+    "lines": [
+      "target=primary repo=hardened local_tb=33.4 workspace_tb=10.9",
+      "target=copy1 platform=azure vault_tb=23.8 archive_tb=28.9",
+      "total vault_tb=23.8 archive_tb=28.9"
+    ]
+  },
+  {
     "name": "NAS to Vault (checked against the web page by hand)",
     "args": ["nas", "--tb", "818.55", "--change", "0.1", "--immut", "90", "--days", "180", "--weeks", "4",
              "--months", "12", "--years", "5", "--growth", "15.87", "--forecast-years", "5"],
