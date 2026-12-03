@@ -27,6 +27,32 @@ The web UI is ground truth for how the calculator is meant to be driven. Use it 
 
 5. **Compare** with `vcalc.py … --dry-run` (the payload) and the CLI line. The check is done when every payload field either matches or is one of the UI-only keys below, and the UI's displayed figures equal the CLI's figures.
 
+## Hardened repository and SOBR
+
+Advanced mode adds controls that shift the layout, so set them in this order:
+
+1. **Reset fields**, then turn **Advanced** back on: the reset turns it off.
+2. Turn **Direct to object storage?** off. It's on by default, and a block repository needs it off.
+3. Set the rest from the table. Checkboxes are easiest to toggle by index from the page, e.g. `[...document.querySelectorAll('input[type=checkbox]')][n].click()`, after listing them with their state; the indices shift as sections open.
+
+| Control | Payload field |
+|---|---|
+| Direct to object storage? (off) | `ObjectStorage: false` |
+| ReFS/XFS? | `Blockcloning` |
+| Capacity Tier? → Use Veeam Data Cloud Vault? | `isCapTierVDCV` |
+| Copy policy? / Move policy? | `copyCapacityTierEnabled` / `moveCapacityTierEnabled` |
+| Move period (under Move policy) | `capacityTierDays` |
+| Archive tier? → Move period / Standalone archives? | `archiveTierEnabled`, `archiveTierDays` / `archiveTierStandalone` |
+| Performance tier immutable? → Immutability period | `immutablePerf`, `immutablePerfDays` |
+| Capacity tier immutable? → Immutability period | `immutableCap`, `immutableCapDays` (defaults to 14; vcalc's default is 30) |
+| Block generation period (Advanced panel) | `blockGenerationDays` |
+
+There's no archive immutability input. To list every text input with its value:
+
+```js
+[...document.querySelectorAll('input[type=text]')].map(i => [i.closest('fieldset,div')?.querySelector('legend,label')?.innerText, i.value])
+```
+
 ## Known differences
 
 - **UI-only keys:** the UI also sends `id`, `name`, `siteId`, `siteName` (all `"Simple"`), `instanceCount`, `isManaged` and `machineType`. None of them changes a figure.

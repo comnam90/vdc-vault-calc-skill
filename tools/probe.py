@@ -12,6 +12,11 @@ overrides a payload field (dotted keys reach nested fields, e.g.
 retention.days=14); the key must already exist, because /PublicCloud silently
 drops misspelled keys. `--pick` takes a dotted path into the response data, or
 `disk:N` for the TiB sum of repoCompute.compute.volumes[diskPurpose==N].
+`--save PATH` writes a single request's response body to PATH as a test
+fixture (json.dump defaults, as in tests/fixtures/vm_sobr_*.json); it writes
+nothing unless the status is 200:
+
+    python3 tools/probe.py --save tests/fixtures/vm_x.json -- vm --tb 31.9
 One line per request: target, path, HTTP status, then each pick (or the
 calculator's message on an error). `--dry-run` prints the payloads instead.
 """
@@ -94,11 +99,13 @@ def message(body):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if "--" not in argv:
-        sys.exit("usage: probe.py [--set key=json]... [--pick field]... [--dry-run] -- <vcalc args>")
+        sys.exit("usage: probe.py [--set key=json]... [--pick field]... [--save path] [--dry-run] "
+                 "-- <vcalc args>")
     split = argv.index("--")
     ap = argparse.ArgumentParser(prog="probe.py")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=JSON")
     ap.add_argument("--pick", action="append", default=[], metavar="FIELD")
+    ap.add_argument("--save", metavar="PATH", help="write the response body (one request, status 200)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--base-url")
     opts = ap.parse_args(argv[:split])
@@ -110,6 +117,8 @@ def main(argv=None):
         reqs = requests_for(argv[split + 1:], overrides)
     except KeyError as e:
         sys.exit(f"error: {e.args[0]}")
+    if opts.save and (opts.dry_run or len(reqs) != 1):
+        sys.exit(f"error: --save takes one request and no --dry-run ({len(reqs)} requests)")
     for name, path, payload in reqs:
         if opts.dry_run:
             print(f"target={name} path={path} {json.dumps(payload, separators=(',', ':'))}")
@@ -117,6 +126,11 @@ def main(argv=None):
         status, body = send(path, payload, opts.base_url)
         detail = " ".join(f"{f}={pick(body, f)}" for f in opts.pick) if status == 200 else f"msg={message(body)!r}"
         print(f"target={name} path={path} status={status} {detail}".rstrip())
+        if opts.save:
+            if status != 200:
+                sys.exit(f"error: status {status}: {opts.save} not saved")
+            with open(opts.save, "w") as f:
+                json.dump(body, f)
     return 0
 
 
