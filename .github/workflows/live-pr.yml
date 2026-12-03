@@ -1,0 +1,20 @@
+name: live-pr
+
+# Checks new or changed live cases before merge; test.yml runs them weekly.
+on:
+  pull_request:
+    paths:
+      - tests/live_cases.json
+      - tests/live_cases.py
+      - plugin/skills/vdc-vault-calc/scripts/vcalc.py
+      - tools/probe.py
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python tests/live_cases.py

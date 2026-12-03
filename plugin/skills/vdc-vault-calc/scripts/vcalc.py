@@ -242,10 +242,6 @@ def figures_vm(data):
     return out
 
 
-def summarise_vm(data):
-    return round_figures(figures_vm(data), VM_ROUNDING)
-
-
 def compact_points(points):
     """Group restore points per tier into runs of equal size: 'D1-D34x0.16 W1x0.16 ...'."""
     tiers = {}
@@ -383,10 +379,6 @@ def figures_nas(data):
         "gfs_tb": float(ar.get("capacityGfsTB") or 0),
         "puts_mo": [puts.get("objPutsMonth1", 0), puts.get("objPutsFinal", 0)],
     }
-
-
-def summarise_nas(data):
-    return round_figures(figures_nas(data), NAS_ROUNDING)
 
 
 # ---------- targets ----------
