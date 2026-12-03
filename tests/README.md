@@ -11,6 +11,7 @@ python3 tests/live_cases.py             # live API; the weekly CI job runs this
   - `nas_vault.json` is a 50 TiB run with default settings.
   - `cloud_azure.json` and `cloud_aws.json` are `cloud --tb 31.9 --weeks 5 --months 12 --years 3` on each platform (37.5 / 39.9).
   - `vm_hardened.json` is `vm --repo hardened --tb 31.9`, which matches the web page's Advanced mode (Repository 33.4, Working space 10.93).
+  - `vm_sobr_{copy,move,both}[_aws].json` are `vm --repo hardened --tb 31.9 --weeks 5 --months 12 --years 3 --capacity copy|move|both` (move and both with `--immut 14`, a window equal to the lock); `_aws` adds `--platform aws`.
   - `cloud_points_*.json` are the matching `/VmAgent` responses at block generation 10 / 25. These are the hybrid `cloud --points` requests.
 - `fixtures/golden/` was captured from the CLI before the target-pipeline refactor. It pins dry-run, points and payload bytes for output without `--copy`.
 - `live_cases.json` holds the known-good live cases. Edit it as text: each case is one object, with its arrays on one line, and re-serialising it rewrites the whole file. Any live figure the docs quote must be one of them. A failure in `live_cases.py` means the hosted calculator changed. CI runs it weekly, and on any pull request that touches `live_cases.json` or `vcalc.py`.

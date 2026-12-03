@@ -53,6 +53,36 @@
     ]
   },
   {
+    "name": "SOBR: hardened repository + Vault capacity tier, copy policy (topology B)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "copy"],
+    "lines": ["repo=hardened capacity=copy platform=azure local_tb=47.9 workspace_tb=10.9 vault_tb=43.4 immut_overhead_tb=6.4"],
+    "forbid": ["puts"]
+  },
+  {
+    "name": "SOBR: copy policy on an AWS Vault capacity tier (block generation 30)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "copy", "--platform", "aws"],
+    "lines": ["repo=hardened capacity=copy platform=aws local_tb=47.9 workspace_tb=10.9 vault_tb=46.6 immut_overhead_tb=9.6"]
+  },
+  {
+    "name": "SOBR: move policy, window equal to the hardened lock",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "move", "--immut", "14"],
+    "lines": ["repo=hardened capacity=move platform=azure local_tb=29.0 workspace_tb=10.9 vault_tb=41.2 immut_overhead_tb=6.4"]
+  },
+  {
+    "name": "SOBR: copy and move policies",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "both"],
+    "lines": ["repo=hardened capacity=both platform=azure local_tb=29.0 workspace_tb=10.9 vault_tb=43.4 immut_overhead_tb=6.4"]
+  },
+  {
+    "name": "SOBR with a backup copy job to Vault (total adds the capacity tier, never local_tb)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "copy", "--copy", "days=60"],
+    "lines": [
+      "target=primary repo=hardened capacity=copy platform=azure local_tb=47.9 workspace_tb=10.9 vault_tb=43.4 immut_overhead_tb=6.4",
+      "target=copy1 platform=azure vault_tb=27.4",
+      "total vault_tb=70.8"
+    ]
+  },
+  {
     "name": "NAS to Vault (checked against the web page by hand)",
     "args": ["nas", "--tb", "818.55", "--change", "0.1", "--immut", "90", "--days", "180", "--weeks", "4",
              "--months", "12", "--years", "5", "--growth", "15.87", "--forecast-years", "5"],
