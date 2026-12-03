@@ -14,7 +14,9 @@ SKILL = os.path.join(ROOT, "plugin", "skills", "vdc-vault-calc", "SKILL.md")
 PLUGIN_JSON = os.path.join(ROOT, "plugin", ".claude-plugin", "plugin.json")
 MARKETPLACE_JSON = os.path.join(ROOT, ".claude-plugin", "marketplace.json")
 SCRIPT_REF = "${CLAUDE_SKILL_DIR}/scripts/vcalc.py"
+REFERENCE = os.path.join(ROOT, "plugin", "skills", "vdc-vault-calc", "reference.md")
 SKILL_MAX_LINES = 60  # SKILL.md loads every time the skill triggers
+DOC_FIGURE = re.compile(r"\b([a-z_]+_tb(?:_m1)?)=(-?\d+(?:\.\d+)?)")  # a quoted output figure
 
 
 def read(path):
@@ -108,6 +110,19 @@ class TestLiveCases(unittest.TestCase):
         self.assertEqual(live_cases.check_request(case, 400, {"messages": ["needs at least 90 days"]}), [])
         self.assertTrue(live_cases.check_request(case, 200, {"success": True}))
         self.assertTrue(live_cases.check_request(case, 400, {"messages": ["something else"]}))
+
+    def test_docs_quote_only_pinned_output(self):
+        """Every CLI output snippet SKILL.md or reference.md quotes (a backticked or `# ` comment
+        line with *_tb= figures) has all its figures in one live case, so the weekly job checks it.
+        Figures quoted in prose stay a review rule (CODING_STANDARDS.md, Live figures are checked)."""
+        pinned = [set(DOC_FIGURE.findall(" ".join(c.get("lines", [])))) for c in live_cases.load_cases()]
+        for path in (SKILL, REFERENCE):
+            text = read(path)
+            for snippet in re.findall(r"`([^`\n]*_tb=[^`\n]*)`", text) + re.findall(r"^# (.*_tb=.*)$", text, re.M):
+                figures = set(DOC_FIGURE.findall(snippet))
+                with self.subTest(doc=os.path.basename(path), snippet=snippet):
+                    self.assertTrue(any(figures <= p for p in pinned),
+                                    "add a live case whose lines pin these figures")
 
     def test_line_matching(self):
         case = {"lines": ["vault_tb=37.5 platform=azure"], "forbid": ["points_drift_tb"]}

@@ -21,4 +21,5 @@ python3 tests/live_cases.py             # live API; the weekly CI job runs this
   - SKILL.md's line budget and its `allowed-tools` path;
   - the manifests;
   - the CHANGELOG against the plugin version;
-  - the shape of the live cases.
+  - the shape of the live cases;
+  - that every output snippet SKILL.md and reference.md quote has its figures pinned by one live case.
