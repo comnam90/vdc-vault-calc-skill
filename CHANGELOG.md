@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - a live case for SKILL.md's NAS example, plus notes on the slice version rule (CLAUDE.md) and on editing `live_cases.json` as text (`tests/README.md`).
   - a `CODING_STANDARDS.md` rule that a change lifting a limit removes every mention of it, including a contradicting Unreleased CHANGELOG bullet;
   - `docs/agents/ui-check.md`, a recipe for comparing a request with the web calculator in a browser, and a repo guardrail test that every output snippet the skill files quote is pinned by a live case.
+  - `tools/probe.py --tier performance|capacity` picks one request of a split SOBR, so `--save` can capture either; live CLI cases take a `stderr` list (and fail on unexpected stderr), which pins the split warning; the UI-check rule now covers value relationships a lifted rule used to reject.
 
 ### Changed
 

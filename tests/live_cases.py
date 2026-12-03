@@ -4,7 +4,8 @@
 
 A CLI case runs vcalc.py with its args. Every entry in "lines" must match an
 output line exactly, or be followed on that line by a space and more keys.
-No output may contain a "forbid" substring.
+No output may contain a "forbid" substring. Every "stderr" entry must start a
+stderr line (a warning:); a case without "stderr" must print nothing there.
 
 A request case (one with "status") pins what the calculator itself accepts or
 rejects, which the CLI never shows because it checks its rules first. It sends
@@ -36,11 +37,17 @@ def line_matches(expected, out_lines):
     return any(line == expected or line.startswith(expected + " ") for line in out_lines)
 
 
-def check(case, out):
-    """Problems with one case's output; empty when it matches."""
+def check(case, out, err=""):
+    """Problems with one case's stdout and stderr; empty when they match."""
     lines = out.splitlines()
     problems = [f"missing line: {e}" for e in case["lines"] if not line_matches(e, lines)]
     problems += [f"forbidden text: {s}" for s in case.get("forbid", []) if s in out]
+    if "stderr" in case:
+        err_lines = err.splitlines()
+        problems += [f"missing stderr line: {e}" for e in case["stderr"]
+                     if not any(line.startswith(e) for line in err_lines)]
+    elif err.strip():
+        problems.append(f"unexpected stderr: {err.strip()}")
     return problems
 
 
@@ -61,7 +68,7 @@ def run_case(case):
     run = subprocess.run([sys.executable, SCRIPT, *case["args"]], capture_output=True, text=True)
     if run.returncode:
         return run.stdout.strip(), [f"exit {run.returncode}: {run.stderr.strip()}"]
-    return run.stdout.strip(), check(case, run.stdout)
+    return run.stdout.strip(), check(case, run.stdout, run.stderr)
 
 
 def main():
