@@ -28,6 +28,7 @@ Rules a reviewer applies to a diff in this repo. Each one is a judgement call. T
 ## Docs travel together
 
 - **One commit.** A change to CLI behaviour updates `SCHEMA` in `vcalc.py`, SKILL.md and reference.md in the same commit.
+- **Lifted limits leave no trace.** A change that removes a rejection or limit removes every mention of it: `SCHEMA`, SKILL.md, reference.md, and any `## [Unreleased]` CHANGELOG bullet it contradicts (amend that bullet; don't append a correction). Grep for the flag to find them.
 - **Live figures are checked.** A live figure quoted in the docs is one of the cases in `tests/live_cases.json`, so the weekly job checks it.
 - **Changelog entries.** User-visible changes get a CHANGELOG entry under `## [Unreleased]`. Contributor-only changes are marked as not part of the installed plugin.
 - **Public sources only.** Cite only public API behaviour and official Veeam docs, never internal upstream source.
