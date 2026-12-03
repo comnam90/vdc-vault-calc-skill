@@ -11,13 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `vm --repo hardened` sizes VM/Agent backups to a local hardened repository on its own. It prints `repo=hardened local_tb=… workspace_tb=…`: the local repository's storage, and the working space already inside it. The local figure is never Vault.
   - `--immut` defaults to 7 and accepts 7–9999 days. `--days` must be at least `--immut`, because the calculator adds nothing for the lock. The Vault 30-day minimums don't apply. The 0.1% change floor does.
-  - `--platform` and the archive options exit 2 with `--repo hardened`.
+  - `--platform` and the archive options exit 2 with `--repo hardened` unless it has a Vault capacity tier (`--capacity`, below).
   - `--points` adds a `workspace=<x>TB` term to the performance-tier line. `--format json`, `--dry-run` and `--raw` work as for plain `vm`.
   - `vm` without `--repo`, or with `--repo vault`, is unchanged.
 - `vm --repo hardened --copy "…"` sizes a hardened repository primary with backup copy jobs to Vault (topology A), optionally with Vault Archive.
   - The primary line is `target=primary repo=hardened local_tb=… workspace_tb=…`, with no platform. Copy lines are unchanged.
   - `total` sums the Vault copies only: the local figure is never counted as Vault.
   - `--format json`, `--points`, `--dry-run` and `--raw` work as for any `--copy` run.
+- `vm --repo hardened --capacity copy|move|both` sizes a SOBR with the hardened repository as its performance tier and Vault as its capacity tier (topology B). It prints `repo=hardened capacity=<policy> platform=<p> local_tb=… workspace_tb=… vault_tb=… immut_overhead_tb=…`, where `vault_tb` is the Vault capacity tier.
+  - `--move-days` (default 14, move and both only) is the move window; for now it must be at least `--immut`. `--capacity-immut` (default 30, 30–999) is the capacity tier's immutability. `--days` must be at least 30 and at least `--capacity-immut`.
+  - `--platform` sets the capacity tier's block generation (Azure 10, AWS 30).
+  - `immut_overhead_tb` is the calculator's capacity tier overhead, increment × (capacity immutability + block generation), the pre-13.2 model. Capacity tier PUTs aren't printed until they're verified. Vault Archive isn't available behind the capacity tier yet.
+  - `--points` prints the performance line, then a `capacity(…)` line. Tiers now always print in the order performance, capacity, archive, and a point the calculator returns with no flags prints as a mutable daily instead of `?`.
+  - With `--copy`, the SOBR is `target=primary` and `total vault_tb` adds its capacity tier to the copies.
 - Contributor tooling. None of this is part of the installed plugin:
   - `tools/probe.py` sends vcalc's own requests with payload fields overridden, and prints chosen response fields, for researching calculator behaviour the CLI can't express;
   - request cases in `tests/live_cases.json`, run by the weekly live job, which pin the Vault rules the calculator itself enforces (two Vault Archive rejections) and the ones it accepts silently;
