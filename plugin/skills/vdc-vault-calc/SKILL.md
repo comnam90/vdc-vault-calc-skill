@@ -22,7 +22,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py cloud --platform aws --tb 31.9 --we
 ```
 
 ## Key flags (defaults = web UI Vault tab)
-`--tb` source size, TiB (required; `--source-unit tb` if decimal) · vm `--repo vault|hardened` · `--change` daily % (vm 1, nas 0.5) · `--reduction` compress % (vm 50, nas 10) · `--days 30` · `--weeks/--months/--years` GFS · `--immut 30` · `--platform azure|aws` · `--growth` % per year + `--forecast-years` · vm only: `--archive`, `--archive-days 90`, `--archive-immut 180`, `--standalone` · `--copy` (below). Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py schema` for every flag, default and rule (~70 lines), only if these aren't enough.
+`--tb` source size, TiB (required; `--source-unit tb` if decimal) · vm `--repo vault|hardened` · `--change` daily % (vm 1, nas 0.5) · `--reduction` compress % (vm 50, nas 10) · `--days 30` · `--weeks/--months/--years` GFS · `--immut 30` · `--platform azure|aws` · `--growth` % per year + `--forecast-years` · vm only: `--archive`, `--archive-days 90`, `--archive-immut 180`, `--standalone` · `--copy` (below). Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py schema` for every flag, default and rule, only if these aren't enough.
 
 ## Rules (VBR minimums, enforced before calling; higher is allowed; exit 2 = fix the inputs)
 - Vault: `--immut` ≥ 30 days; `--days` ≥ 30 and ≥ `--immut`; vm and cloud `--change` ≥ 0.1. Platform only changes block generation (Azure 10 days, AWS 30); AWS usually sizes slightly larger. If the user doesn't specify a value, use the defaults and say which ones you assumed.

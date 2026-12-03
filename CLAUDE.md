@@ -46,10 +46,12 @@ Every command runs as a list of **targets**. The primary target comes from `TARG
 
 A `cloud` copy is a VBR backup copy job, so it is sized on `/VmAgent` at 10 / 30.
 
+`vm --repo hardened` swaps the primary's engine (`ENGINES` in `vcalc.py`): `hardened` sizes a local block repository (no block generation), and with `--capacity` the `sobr` engine adds a Vault capacity tier at 10 / 30. Their primaries are local (`Target.local`), so the line opens with no `platform=` and `local_tb` never counts in `total`.
+
 Things that aren't obvious from the code:
 - **Some results aren't fields in the API response.**
   - VM `archive_tb` is the sum of `repoCompute.compute.volumes[diskPurpose==4].diskGB / 1024`, and the capacity tier is `diskPurpose==13`.
-  - VM `vault_tb` is `totalStorageTB`.
+  - VM `vault_tb` is `totalStorageTB`, except on a local primary: there `totalStorageTB` is the local tier (`local_tb`, `diskPurpose==2`), and a SOBR's `vault_tb` is `diskPurpose==13` with overhead `capacityTierImmutabilityTaxGB`.
   - NAS `vault_tb` is `primaryRepo.objectCapacityTB.objCapacityFinalTB`.
   - `cloud` `vault_tb` is `data.vmResults.objectRes.capacityTB`; its monthly capacity fields are wrong for AWS.
 - **`/VmAgent` and `/Unstructured` have no Vault, platform or copy fields.**
@@ -85,7 +87,8 @@ When CLI behaviour changes:
 ## Verifying behaviour
 
 The live public API is the only source of truth, and all examples are synthetic.
-- **Live figures in docs.** Any live figure the docs quote is a case in `tests/live_cases.json`.
+- **Live figures in docs.** Any live figure the docs quote is a case in `tests/live_cases.json`. `test_repo.py` enforces it for quoted output snippets.
+- **Web UI check.** Compare a new request shape with the web UI before calling it verified: see `docs/agents/ui-check.md`.
 - **Supported features.** Check what VBR, VB for Azure and VB for AWS support with the `veeam-kb` MCP. Its usage is in the `veeam-knowledge-service` skill.
 - **Pre-13.2 v13 docs.** The `veeam-kb` index holds only the latest v13 (13.2). Earlier v13 pages are in `comnam90/veeam-docs-vbr-dump` (`docs/<topic>.md`, dated by commit). Check both before saying a VBR behaviour applies to the builds the plugin sizes.
 - **SOBR immutability** is split by tier across `immutability_performance_tier` (its scenarios cover object storage only), `hardened_repository_sobr`, `immutability_capacity_tier`, `gfs_immutability_sobr` and `block_gen`. Read the page for the tier in question. Block generation applies to object storage only.

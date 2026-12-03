@@ -2,7 +2,7 @@
   {
     "name": "VM to Vault + Vault Archive (matches the web page)",
     "args": ["vm", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--archive"],
-    "lines": ["vault_tb=23.8 archive_tb=28.9"]
+    "lines": ["vault_tb=23.8 archive_tb=28.9 immut_overhead_tb=1.6"]
   },
   {
     "name": "VM with a backup copy job to Vault + Vault Archive",
@@ -17,8 +17,8 @@
     "name": "VM with a GFS backup copy job (SKILL.md example)",
     "args": ["vm", "--tb", "20", "--change", "2", "--copy", "weeks=4,months=12,years=1"],
     "lines": [
-      "target=primary platform=azure vault_tb=18.8",
-      "target=copy1 platform=azure vault_tb=29.8",
+      "target=primary platform=azure vault_tb=18.8 archive_tb=0.0 immut_overhead_tb=2.0",
+      "target=copy1 platform=azure vault_tb=29.8 archive_tb=0.0 immut_overhead_tb=2.0",
       "total vault_tb=48.6"
     ]
   },

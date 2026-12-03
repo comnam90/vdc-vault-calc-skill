@@ -22,14 +22,14 @@ Rules a reviewer applies to a diff in this repo. Each one is a judgement call. T
 ## Code shape
 
 - **Standard library only.**
-- **Extend through the tables.** New workload behaviour goes into the existing tables (`TARGETS`, `ENGINES`, the `COPY_*` tables), not a new branch inside `main()`.
+- **Extend through the tables.** New workload behaviour goes into the existing tables (`TARGETS`, `ENGINES`, the `COPY_*` tables), not a new branch inside `main()`. A new request shape is an `ENGINES` entry built by `engine_target`; its figures function takes `(data, args)`. A property of the target, such as local vs Vault, is a `Target` field, never a check on a figure key.
 - **Exact payload names.** `/PublicCloud` silently drops misspelled keys, so its payload field names are pinned by a test.
 
 ## Docs travel together
 
 - **One commit.** A change to CLI behaviour updates `SCHEMA` in `vcalc.py`, SKILL.md and reference.md in the same commit.
 - **Lifted limits leave no trace.** A change that removes a rejection or limit removes every mention of it: `SCHEMA`, SKILL.md, reference.md, and any `## [Unreleased]` CHANGELOG bullet it contradicts (amend that bullet; don't append a correction). Grep for the flag to find them.
-- **Live figures are checked.** A live figure quoted in the docs is one of the cases in `tests/live_cases.json`, so the weekly job checks it.
+- **Live figures are checked.** A live figure quoted in the docs' prose is one of the cases in `tests/live_cases.json`, run with the command the prose gives, so the weekly job checks it. (Quoted output snippets are checked by a test.)
 - **Changelog entries.** User-visible changes get a CHANGELOG entry under `## [Unreleased]`. Contributor-only changes are marked as not part of the installed plugin.
 - **Public sources only.** Cite only public API behaviour and official Veeam docs, never internal upstream source.
 
