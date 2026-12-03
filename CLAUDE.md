@@ -10,7 +10,7 @@ This repo is a Claude Code plugin, and its own marketplace. The plugin ships one
 The skill doesn't give general sizing advice.
 
 - `plugin/skills/vdc-vault-calc/scripts/vcalc.py` is a CLI written for AI agents. It calls the public calculator API at `https://calculator.veeam.com/vse/api`, which needs no auth.
-- `plugin/` is the installable plugin, and its manifest is `plugin/.claude-plugin/plugin.json`. The root marketplace `.claude-plugin/marketplace.json` points to it.
+- `plugin/` is the installable plugin, and its manifest is `plugin/.claude-plugin/plugin.json`. The root marketplace `.claude-plugin/marketplace.json` points to it, pinned to the latest release tag.
   - Everything outside `plugin/` is for contributors only.
   - Anything placed at a plugin's root (`.mcp.json`, `hooks/`, `agents/`) installs for every user, so keep contributor tooling out of `plugin/`.
 
@@ -79,6 +79,7 @@ Things that aren't obvious from the code:
 When CLI behaviour changes:
 - Update `SCHEMA`, SKILL.md and reference.md together.
 - Bump `version` in `plugin.json` and `VERSION` in `vcalc.py`. Installed copies only update when the version changes.
+- After tagging the release, set `ref` and `sha` in `.claude-plugin/marketplace.json` to the new tag and its commit. The marketplace installs the plugin from that commit, not from main, so merging to main releases nothing.
 
 ## Verifying behaviour
 
