@@ -22,7 +22,7 @@ Python 3, standard library only, with no build step and no linter.
 
 ```bash
 python3 -m unittest discover -s tests          # offline: fixtures + repo guardrails
-python3 tests/live_cases.py                    # live API: known-good cases (weekly CI)
+python3 tests/live_cases.py                    # live API: known-good cases (weekly CI, and PRs that touch them)
 python3 tools/probe.py --set ObjectStorage=false --pick disk:2 -- vm --tb 31.9   # research: vcalc's request with overrides
 python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py schema    # every flag and rule
 python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive --dry-run
@@ -79,6 +79,7 @@ Things that aren't obvious from the code:
 When CLI behaviour changes:
 - Update `SCHEMA`, SKILL.md and reference.md together.
 - Bump `version` in `plugin.json` and `VERSION` in `vcalc.py`. Installed copies only update when the version changes.
+- A spec that ships in slices with a release ticket bumps once, in that ticket. Each slice adds `## [Unreleased]` entries only.
 - After tagging the release, set `ref` and `sha` in `.claude-plugin/marketplace.json` to the new tag and its commit. The marketplace installs the plugin from that commit, not from main, so merging to main releases nothing.
 
 ## Verifying behaviour

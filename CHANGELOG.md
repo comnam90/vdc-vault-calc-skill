@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - request cases in `tests/live_cases.json`, run by the weekly live job, which pin the Vault rules the calculator itself enforces (two Vault Archive rejections) and the ones it accepts silently;
   - CLAUDE.md pointers to the pre-13.2 v13 docs and to the pages that govern SOBR immutability, plus a note in the `veeam-knowledge-service` skill on working around its broken version filter;
   - `CODING_STANDARDS.md` now allows a rule's upper bound where VBR documents one.
+  - a `live-pr` CI job that runs the live cases on any pull request touching them, `vcalc.py` or `tools/probe.py`;
+  - `tests/test_vcalc.py` now runs through the CLI entry point, like the other test modules;
+  - a live case for SKILL.md's NAS example, plus notes on the slice version rule (CLAUDE.md) and on editing `live_cases.json` as text (`tests/README.md`).
 
 ### Changed
 
