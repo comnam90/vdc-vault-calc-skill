@@ -87,7 +87,7 @@ class TestLiveCases(unittest.TestCase):
                     self.assertLessEqual(set(case), {"name", "args", "set", "status", "message"})
                     self.assertIn(case["status"], (200, 400))
                 else:
-                    self.assertLessEqual(set(case), {"name", "args", "lines", "forbid"})
+                    self.assertLessEqual(set(case), {"name", "args", "lines", "forbid", "stderr"})
                     self.assertTrue(case["lines"])
 
     def test_cases_pass_validation_offline(self):
@@ -130,6 +130,16 @@ class TestLiveCases(unittest.TestCase):
         self.assertEqual(live_cases.check(case, "vault_tb=37.5 platform=azure extra=1\n"), [])
         self.assertTrue(live_cases.check(case, "vault_tb=37.55 platform=azure\n"))
         self.assertTrue(live_cases.check(case, "vault_tb=37.5 platform=azure points_drift_tb=0.2\n"))
+
+
+    def test_stderr_matching(self):
+        warning = "warning: primary: --immut (30) > --move-days (14): locked backups stay local"
+        case = {"lines": ["vault_tb=41.2"], "stderr": [warning]}
+        self.assertEqual(live_cases.check(case, "vault_tb=41.2\n", warning + "\n"), [])
+        self.assertEqual(live_cases.check(case, "vault_tb=41.2\n", warning + "; and more\n"), [])
+        self.assertEqual(live_cases.check(case, "vault_tb=41.2\n", ""), [f"missing stderr line: {warning}"])
+        self.assertEqual(live_cases.check({"lines": ["vault_tb=41.2"]}, "vault_tb=41.2\n", "warning: x\n"),
+                         ["unexpected stderr: warning: x"])
 
 
 if __name__ == "__main__":

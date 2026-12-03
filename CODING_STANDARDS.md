@@ -37,4 +37,4 @@ Rules a reviewer applies to a diff in this repo. Each one is a judgement call. T
 
 - **Through the entry point.** New behaviour is tested through the CLI with `tests/fake_transport.py`. Tests assert on the exit code, stdout and stderr, and the recorded `(endpoint, payload)` pairs, not on internal helpers.
 - **Live fixtures.** New fixtures are live API responses captured with synthetic inputs, written by `tools/probe.py --save`.
-- **New request shapes are UI-checked.** A PR that sends a payload flag combination no released command sends yet records a web UI check (`docs/agents/ui-check.md`) in its Evidence, or says why it couldn't.
+- **New request shapes are UI-checked.** A PR that sends a payload flag combination no released command sends yet, or a relationship between values that a CLI rule used to reject (e.g. `capacityTierDays` below `immutablePerfDays` when the move-window rule was lifted), records a web UI check (`docs/agents/ui-check.md`) in its Evidence. If it skips the check, its Evidence names the already-checked shape it reuses and says what differs.

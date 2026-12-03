@@ -75,5 +75,41 @@ class TestSave(unittest.TestCase):
         self.assertEqual(sent, [])
 
 
+
+SPLIT = ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3",
+         "--capacity", "move", "--immut", "30", "--archive"]
+
+
+class TestTier(unittest.TestCase):
+    """A split SOBR sends one request per tier; --tier picks one, so --save can capture it."""
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "x.json")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_tier_saves_one_request_of_a_split(self):
+        for tier, window, archive in (("performance", 30, False), ("capacity", 14, True)):
+            rc, out, _, sent = run(["--save", self.path, "--tier", tier, "--"] + SPLIT)
+            self.assertEqual((rc, len(sent)), (0, 1), tier)
+            self.assertEqual((sent[0]["capacityTierDays"], sent[0]["archiveTierEnabled"]), (window, archive))
+            self.assertTrue(out.startswith(f"target=primary tier={tier} path=/VmAgent status=200"), out)
+            self.assertTrue(os.path.exists(self.path))
+
+    def test_dry_run_labels_each_tier(self):
+        rc, out, _, sent = run(["--dry-run", "--"] + SPLIT)
+        self.assertEqual((rc, sent), (0, []))
+        self.assertEqual([l.split(" {", 1)[0] for l in out.splitlines()],
+                         ["target=primary tier=capacity path=/VmAgent",
+                          "target=primary tier=performance path=/VmAgent"])
+
+    def test_an_unknown_tier_is_refused(self):
+        rc, _, err, sent = run(["--tier", "archive", "--"] + SPLIT)
+        self.assertNotEqual(rc, 0)
+        self.assertIn("no request with tier archive (tiers: capacity, performance)", err)
+        self.assertEqual(sent, [])
+
+
 if __name__ == "__main__":
     unittest.main()
