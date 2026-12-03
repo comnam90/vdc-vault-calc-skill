@@ -16,7 +16,7 @@ Rules a reviewer applies to a diff in this repo. Each one is a judgement call. T
 ## Vault rules
 
 - **Named constants for minimums.** VBR's minimums are named constants at the top of `vcalc.py` (`VAULT_MIN_*`, `ARCHIVE_MIN_*`, `MIN_CHANGE`). Rules use the constants, never bare numbers.
-- **Minimums only.** Higher values are always allowed, so a rule never adds an upper bound.
+- **Minimums, plus documented maximums.** Higher values are allowed up to the limit VBR documents, so a rule adds an upper bound only where an official Veeam doc states one (for example hardened repository immutability 7–9999 days, Vault capacity tier immutability 30–999 days). Name a maximum as a constant, like a minimum.
 - **Rule changes are sourced.** A changed rule or constant cites an official Veeam doc or a live API observation.
 
 ## Code shape

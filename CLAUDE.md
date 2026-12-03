@@ -23,6 +23,7 @@ Python 3, standard library only, with no build step and no linter.
 ```bash
 python3 -m unittest discover -s tests          # offline: fixtures + repo guardrails
 python3 tests/live_cases.py                    # live API: known-good cases (weekly CI)
+python3 tools/probe.py --set ObjectStorage=false --pick disk:2 -- vm --tb 31.9   # research: vcalc's request with overrides
 python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py schema    # every flag and rule
 python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive --dry-run
 claude plugin validate . && claude plugin validate plugin       # manifests
@@ -58,7 +59,7 @@ Things that aren't obvious from the code:
   - It takes a PascalCase request and returns a camelCase response inside `{success, data}`.
   - It takes the provider as `Type` (0 Azure, 1 AWS) and applies block generation itself, which can't be overridden.
   - It validates nothing and silently drops misspelled keys (`Immutable` instead of `Immutability` turns immutability off).
-- **The CLI checks every Vault rule before any request.** The calculator enforces only two, both on `/VmAgent` with Vault Archive on. It returns HTTP 400 (which the CLI would report as exit 3) for an archive move period under 90 days, and for GFS that doesn't keep any point 180 days. Every other Vault rule, and every rule on `/PublicCloud` and `/Unstructured`, is accepted silently (checked 2026-12-03).
+- **The CLI checks every Vault rule before any request.** The calculator enforces only two, both on `/VmAgent` with Vault Archive on. It returns HTTP 400 (which the CLI would report as exit 3) for an archive move period under 90 days, and for GFS that doesn't keep any point 180 days. Every other Vault rule, and every rule on `/PublicCloud` and `/Unstructured`, is accepted silently. The request cases in `tests/live_cases.json` pin this.
   - The minimums are constants at the top of `vcalc.py`, and `vcalc.py schema` lists the rules.
   - Vault Archive needs an Azure-edition Vault performance tier.
 - **The change floor.** `/VmAgent` and `/PublicCloud` read a daily change of 0 as 1%. Below 0.1% they shrink the whole result, so `vm` and `cloud` reject `--change` below 0.1. `/Unstructured` doesn't do this.
@@ -84,6 +85,8 @@ When CLI behaviour changes:
 The live public API is the only source of truth, and all examples are synthetic.
 - **Live figures in docs.** Any live figure the docs quote is a case in `tests/live_cases.json`.
 - **Supported features.** Check what VBR, VB for Azure and VB for AWS support with the `veeam-kb` MCP. Its usage is in the `veeam-knowledge-service` skill.
+- **Pre-13.2 v13 docs.** The `veeam-kb` index holds only the latest v13 (13.2). Earlier v13 pages are in `comnam90/veeam-docs-vbr-dump` (`docs/<topic>.md`, dated by commit). Check both before saying a VBR behaviour applies to the builds the plugin sizes.
+- **SOBR immutability** is split by tier across `immutability_performance_tier` (its scenarios cover object storage only), `hardened_repository_sobr`, `immutability_capacity_tier`, `gfs_immutability_sobr` and `block_gen`. Read the page for the tier in question. Block generation applies to object storage only.
 - **Changing a Vault rule because of a doc.** The `veeam-kb` index can lag helpcenter.veeam.com by weeks. Fetch the cited page once to confirm the sentence: `curl -sL '<url>?ver=13'`, then strip the tags and grep. WebFetch truncates these pages.
 - **Public repo.** Cite only public API behaviour and official docs.
 

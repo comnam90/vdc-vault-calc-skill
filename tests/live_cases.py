@@ -2,10 +2,18 @@
 
     python3 tests/live_cases.py
 
-Each case runs vcalc.py with its args. Every entry in "lines" must match an
+A CLI case runs vcalc.py with its args. Every entry in "lines" must match an
 output line exactly, or be followed on that line by a space and more keys.
-No output may contain a "forbid" substring. Exit 1 on any mismatch: the
-hosted calculator changed. The weekly live CI job runs this file.
+No output may contain a "forbid" substring.
+
+A request case (one with "status") pins what the calculator itself accepts or
+rejects, which the CLI never shows because it checks its rules first. It sends
+the first request vcalc would build for its args, with the "set" fields
+overridden (tools/probe.py), and expects that HTTP status, plus "message" as a
+substring of the calculator's messages when given.
+
+Exit 1 on any mismatch: the hosted calculator changed. The weekly live CI job
+runs this file.
 """
 import json
 import os
@@ -13,6 +21,9 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
+import probe  # noqa: E402
+
 SCRIPT = os.path.join(os.path.dirname(HERE), "plugin", "skills", "vdc-vault-calc", "scripts", "vcalc.py")
 
 
@@ -33,13 +44,32 @@ def check(case, out):
     return problems
 
 
+def check_request(case, status, body):
+    """Problems with one request case's response; empty when it matches."""
+    problems = [] if status == case["status"] else [f"status {status}, expected {case['status']}"]
+    if "message" in case and case["message"] not in probe.message(body):
+        problems.append(f"message missing: {case['message']}")
+    return problems
+
+
+def run_case(case):
+    """(output to show, problems) for one case against the live calculator."""
+    if "status" in case:
+        _, path, payload = probe.requests_for(case["args"], case.get("set"))[0]
+        status, body = probe.send(path, payload)
+        return f"{path} status={status} msg={probe.message(body)!r}", check_request(case, status, body)
+    run = subprocess.run([sys.executable, SCRIPT, *case["args"]], capture_output=True, text=True)
+    if run.returncode:
+        return run.stdout.strip(), [f"exit {run.returncode}: {run.stderr.strip()}"]
+    return run.stdout.strip(), check(case, run.stdout)
+
+
 def main():
     failed = 0
     for case in load_cases():
-        run = subprocess.run([sys.executable, SCRIPT, *case["args"]], capture_output=True, text=True)
-        problems = check(case, run.stdout) if run.returncode == 0 else [f"exit {run.returncode}: {run.stderr.strip()}"]
+        out, problems = run_case(case)
         print(f"{'FAIL' if problems else 'ok  '} {case['name']}")
-        print("     " + run.stdout.strip().replace("\n", "\n     "))
+        print("     " + out.replace("\n", "\n     "))
         for p in problems:
             print(f"     -> {p}")
         failed += bool(problems)
