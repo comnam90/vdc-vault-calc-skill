@@ -10,7 +10,7 @@ This skill runs the official Veeam calculator; it does not give general sizing o
 
 ## Pick the command
 - VMs, physical/agent backups → `vm`
-- VMs backed up to a local (on-premises) hardened repository on its own → `vm --repo hardened`. It prints `local_tb`, the local repository's storage, and `workspace_tb`, the working space already inside it. `local_tb` isn't Vault: never quote it or add it as Vault. Rules: `--immut` 7–9999 (default 7) and `--days` ≥ `--immut`, with no 30-day minimums. `--platform`, archive flags and `--copy` exit 2. For a Vault copy of it, also run a plain `vm` with the copy's policy.
+- VMs backed up to a local (on-premises) hardened repository on its own → `vm --repo hardened`. It prints `local_tb`, the local repository's storage, and `workspace_tb`, the working space already inside it. `local_tb` isn't Vault: never quote it or add it as Vault. Rules: `--immut` 7–9999 (default 7) and `--days` ≥ `--immut`, with no 30-day minimums. `--platform` and archive flags exit 2. Topology A, a Vault backup copy of it: add `--copy` (below).
 - File shares (NAS) or object storage buckets → `nas` (add `--type object` for buckets), e.g. `nas --tb 50 --months 12` → `vault_tb=74.2 vault_tb_m1=67.5 gfs_tb=13.5 puts_mo=910/2504`
 - Azure VMs backed up by Veeam Backup for Microsoft Azure, or EC2 instances by Veeam Backup for AWS, straight to Vault → `cloud --platform azure|aws` (required). Say once that the figure is the object tier from the official VB for Azure/AWS calculator, because no calculator models Vault for these products directly.
 
@@ -30,7 +30,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py cloud --platform aws --tb 31.9 --we
 - `cloud`: `--immut` defaults to `--days` and may exceed it; block generation is the appliance's (Azure 10, AWS 25). No `--archive`: use a copy (below).
 
 ## Backup copy jobs (`--copy`, vm, nas and cloud)
-Add one `--copy "k=v,..."` per backup copy job target (another region, a long-term copy). The CLI sizes each target as its own run, checks the Vault rules for each, and prints one `target=` line per target plus a `total` line. Report each target, then the total.
+Add one `--copy "k=v,..."` per backup copy job target (another region, a long-term copy). The CLI sizes each target as its own run, checks the Vault rules for each, and prints one `target=` line per target plus a `total` line. Report each target, then the total. A `vm --repo hardened` primary works too: its line has no platform, copies are always Vault, and `total` counts Vault only.
 - **Keys:** `days weeks months years immut platform reduction`; vm and cloud also `archive archive-days archive-immut standalone` (`archive`, `standalone` take no value). NAS/Object has no Vault Archive, so `nas` and its copy specs take no archive keys; its GFS points add to Vault storage (`gfs_tb`).
 - **Inherited:** size, change, growth and forecast always (nas also type, items-m, sources); `reduction` unless set. Don't pass them in the spec.
 - **Everything else the copy omits takes the CLI default, not the primary's value** (days 30, no GFS, immut 30, azure). Say so if it matters. Archive usually goes on the long-term copy.
@@ -51,6 +51,6 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py vm --tb 20 --change 2 --copy "weeks
 | `archive_tb` | Vault Archive storage (vm `--archive`, or a vm/cloud copy with `archive`) |
 | `immut_overhead_tb` | Immutability overhead, already included in `vault_tb` (`capacity_tb`: capacity tier, only if present) |
 | `puts_*` | API PUTs per month as first/steady (vm in thousands) |
-| `platform` | the platform sized (cloud, and every `target=` line); the `cloud` primary prints no overhead or PUTs |
+| `platform` | the platform sized (cloud, and every Vault `target=` line); the `cloud` primary prints no overhead or PUTs |
 
 For how each number is calculated, what drives it, how to read `--points` and `--raw`, and known limits, read `${CLAUDE_SKILL_DIR}/reference.md`. Read it only when the user asks *why*, or before using `--points` or `--raw`. Round results to 0.1, matching the UI. **Units: Vault is purchased and metered in TiB, and every `*_tb` output is TiB.** Report results as TiB. `--tb` is taken as TiB, which is what VBR and Veeam ONE report even though they label it "TB". If the source figure is decimal TB (NAS array, storage vendor, cloud console, customer spreadsheet), add `--source-unit tb` and the CLI converts it. If you're unsure which unit the user's figure is in, ask: it changes the result by about 10%. Don't do the arithmetic yourself. Details are in `${CLAUDE_SKILL_DIR}/reference.md`. Add `--points` (vm, cloud) only if the user asks how restore points are laid out. It prints one compact line per tier, and `*` means immutable. Use `--format json` if you need to parse the result. Exit 3 is an API or network error: report it, don't guess numbers.

@@ -56,8 +56,8 @@ rules (VBR minimums; higher is allowed): immut>=30 (vm+nas); days>=30 and >=immu
   --platform sets block generation: azure=10d, aws=30d.
 rules (vm --repo hardened: a local hardened repository on its own, no Vault): immut 7-9999
   (default 7); days>=immut (the calculator adds nothing for the lock); no Vault 30-day minimums;
-  change>=0.1. --platform, --archive, --archive-days, --archive-immut, --standalone and --copy
-  exit 2 (even at their default values).
+  change>=0.1. --platform, --archive, --archive-days, --archive-immut and --standalone
+  exit 2 (even at their default values). --copy adds Vault copies as for vm (copies are always Vault).
 rules (nas): no archive tier in Vault NAS; GFS weeks/months/years add to Vault storage.
 rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
   No --archive: use a VBR copy job.
@@ -67,6 +67,7 @@ output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overh
 output vm --repo hardened: repo=hardened local_tb (local storage, not Vault) workspace_tb
             (working space, already in local_tb); no PUT, overhead or platform keys.
             --points adds workspace=<x>TB to the performance line.
+            With --copy: target=primary repo=hardened local_tb=... workspace_tb=... (no platform=).
 output nas: vault_tb (final), vault_tb_m1 (month 1), gfs_tb, puts_mo (month1/final)
 output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutability), platform
   --points: a second /VmAgent request (same policy, block gen 10/25) supplies the points;
@@ -82,7 +83,8 @@ output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutabil
   primary's (days 30, no GFS, immut 30, platform azure, archive off, 90/180). Source-data or
   unknown keys: exit 2.
   output: target=<name> platform=<p> <usual keys> per target (platform not repeated: a cloud
-  primary line is target=primary platform=<p> vault_tb=...), then total vault_tb (+archive_tb);
+  primary line is target=primary platform=<p> vault_tb=...; a hardened primary has no platform=),
+  then total vault_tb (+archive_tb), which sums Vault targets only (never local_tb);
   json {"targets":[...],"total":{...}}; --dry-run/--raw lines: target=<name> path=<endpoint> <json>
   (cloud --points: the primary's /VmAgent points request gets its own line; copies add none)."""
 
@@ -291,8 +293,6 @@ def problems_hardened(a):
     if archive:
         errs.append(f"{', '.join(archive)}: Vault Archive needs a Vault tier in front of it, "
                     "and a hardened repository on its own has none")
-    if getattr(a, "copy", None):
-        errs.append("--copy with --repo hardened is not supported yet")
     return errs
 
 
@@ -698,6 +698,15 @@ def points_lines(t):
     return lines
 
 
+def target_head(t):
+    """The keys that open a labelled target: its name, then the platform it was
+    sized on. A local repository isn't Vault, so its line carries no platform."""
+    head = {"target": t.name}
+    if "repo" not in t.figures:
+        head["platform"] = t.args.platform
+    return head
+
+
 def _target_json(a, t):
     s = round_figures(t.figures, t.rounding)
     if a.points:
@@ -715,17 +724,18 @@ def render(a, targets, labelled):
         if a.points:
             lines += points_lines(t)
         return lines
-    total = {"vault_tb": _r(sum(t.figures["vault_tb"] for t in targets))}
+    # The total is Vault only: a local repository's figure is never bought as Vault.
+    total = {"vault_tb": _r(sum(t.figures.get("vault_tb", 0) for t in targets))}
     if any(getattr(t.args, "archive", False) for t in targets):
         total["archive_tb"] = _r(sum(t.figures.get("archive_tb", 0) for t in targets))
     if a.format == "json":
-        docs = [{"target": t.name, "platform": t.args.platform, **_target_json(a, t)} for t in targets]
+        docs = [{**target_head(t), **_target_json(a, t)} for t in targets]
         return [json.dumps({"targets": docs, "total": total}, separators=(",", ":"))]
     lines, legend = [], []
     for t in targets:
         s = round_figures(t.figures, t.rounding)
         s.pop("platform", None)  # already in the target prefix
-        lines.append(f"target={t.name} platform={t.args.platform} {fmt_text(s)}")
+        lines.append(f"{fmt_text(target_head(t))} {fmt_text(s)}")
         if a.points:
             *tiers, legend = points_lines(t)
             lines += tiers

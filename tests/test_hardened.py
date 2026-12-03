@@ -111,11 +111,6 @@ class TestHardenedRules(unittest.TestCase):
         for flag in (["--archive"], ["--archive-days", "90"], ["--archive-immut", "180"], ["--standalone"]):
             self.assertIn("Vault Archive needs a Vault tier", self.rejected(flag), flag)
 
-    def test_copy_not_supported_yet(self):
-        rc, out, err, fake = run_cli(ARGS + ["--copy", "days=30"], HARDENED)
-        self.assertEqual((rc, out, fake.calls), (2, "", []))
-        self.assertIn("error: primary: --copy with --repo hardened is not supported yet", err)
-
     def test_every_problem_in_one_error(self):
         err = self.rejected(["--immut", "3", "--days", "2", "--platform", "aws", "--archive",
                              "--archive-days", "120", "--change", "0"])
