@@ -23,6 +23,27 @@
     ]
   },
   {
+    "name": "VM to a local hardened repository (matches the web page: Repository 33.4, Working space 10.93)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9"],
+    "lines": ["repo=hardened local_tb=33.4 workspace_tb=10.9"],
+    "forbid": ["vault_tb", "puts", "platform"]
+  },
+  {
+    "name": "VM to a local hardened repository with GFS (reference.md example)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3"],
+    "lines": ["repo=hardened local_tb=47.9 workspace_tb=10.9"]
+  },
+  {
+    "name": "VM to a local hardened repository at 80% compression (workspace rises with compression)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--reduction", "80"],
+    "lines": ["repo=hardened local_tb=26.5 workspace_tb=17.5"]
+  },
+  {
+    "name": "VM to a local hardened repository with growth (workspace ignores growth)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--growth", "10", "--forecast-years", "3"],
+    "lines": ["repo=hardened local_tb=40.9 workspace_tb=10.9"]
+  },
+  {
     "name": "NAS to Vault (checked against the web page by hand)",
     "args": ["nas", "--tb", "818.55", "--change", "0.1", "--immut", "90", "--days", "180", "--weeks", "4",
              "--months", "12", "--years", "5", "--growth", "15.87", "--forecast-years", "5"],
