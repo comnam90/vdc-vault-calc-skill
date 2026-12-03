@@ -129,6 +129,12 @@ def platform_block_gen(a):
 
 # ---------- VM / Agent ----------
 
+def source_problems(a):
+    """The source-data checks shared by vm, a hardened repository and cloud."""
+    errs = ["--tb must be > 0"] if a.tb <= 0 else []
+    return errs + change_problems(a)
+
+
 def change_problems(a):
     """The calculator's daily change floor, shared by vm and cloud."""
     if a.change < MIN_CHANGE:
@@ -139,10 +145,7 @@ def change_problems(a):
 
 def problems_vm(a, key=cli_flag):
     """VBR's Vault rules for a VM/Agent target, naming settings with key()."""
-    errs = []
-    if a.tb <= 0:
-        errs.append("--tb must be > 0")
-    errs += change_problems(a)
+    errs = source_problems(a)
     if a.immut < VAULT_MIN_IMMUT:
         errs.append(f"{key('immut')} must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
     if a.days < VAULT_MIN_DAYS:
@@ -165,25 +168,24 @@ def validate_vm(a):
     raise_problems(problems_vm(a))
 
 
-class Given(argparse.Action):
-    """Store a flag's value and record in args.given that it was typed, since a
+class RecordTyped(argparse.Action):
+    """Store a flag's value and record in args.typed that it was typed, since a
     default can't otherwise be told apart from the same value typed."""
     def __call__(self, parser, ns, values, option_string=None):
         setattr(ns, self.dest, values)
-        ns.given = getattr(ns, "given", frozenset()) | {self.dest}
+        ns.typed = getattr(ns, "typed", frozenset()) | {self.dest}
 
 
-def given(a):
-    """The flags typed on the command line that a hardened repository rejects or re-defaults."""
-    typed = set(getattr(a, "given", ()))
-    return typed | {k for k in ("archive", "standalone") if getattr(a, k, False)}
+def typed_flags(a):
+    """Every flag typed on the command line: the RecordTyped ones, plus switches that are on."""
+    return set(getattr(a, "typed", ())) | {k for k in ("archive", "standalone") if getattr(a, k, False)}
 
 
 def resolve_vm(cli):
     """vm settings for --repo; the CLI args stay as given. A hardened repository's
     --immut defaults to its own minimum, not Vault's."""
     a = argparse.Namespace(**vars(cli))
-    if a.repo == "hardened" and "immut" not in given(a):
+    if a.repo == "hardened" and "immut" not in typed_flags(a):
         a.immut = HARDENED_MIN_IMMUT
     return a
 
@@ -276,10 +278,7 @@ def compact_points(points):
 
 def problems_hardened(a):
     """VBR's rules for a local hardened repository primary on its own."""
-    errs = []
-    if a.tb <= 0:
-        errs.append("--tb must be > 0")
-    errs += change_problems(a)
+    errs = source_problems(a)
     if not HARDENED_MIN_IMMUT <= a.immut <= HARDENED_MAX_IMMUT:
         errs.append(f"--immut must be {HARDENED_MIN_IMMUT}-{HARDENED_MAX_IMMUT} days on a hardened repository")
     if a.days < a.immut:
@@ -287,7 +286,7 @@ def problems_hardened(a):
         # files past retention, so the figure would be silently too low.
         errs.append(f"--days ({a.days}) must be >= --immut ({a.immut}): VBR keeps locked backups "
                     "past retention, which the calculator doesn't size")
-    typed = given(a)
+    typed = typed_flags(a)
     if "platform" in typed:
         errs.append("--platform has no effect on a hardened repository "
                     "(block generation applies to object storage only)")
@@ -470,10 +469,7 @@ POINTS_DRIFT_TB = 0.05  # report points_drift_tb when the two engines differ by 
 
 
 def validate_cloud(a):
-    errs = []
-    if a.tb <= 0:
-        errs.append("--tb must be > 0")
-    errs += change_problems(a)
+    errs = source_problems(a)
     if a.immut < VAULT_MIN_IMMUT:
         errs.append(f"--immut must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
     if a.days < VAULT_MIN_DAYS:
@@ -822,9 +818,9 @@ def _add_common(p, change, reduction, change_help="daily change %%"):
     """Flags shared by the VBR workloads (vm, nas)."""
     _add_source(p, change, reduction, change_help)
     _add_retention(p)
-    p.add_argument("--immut", type=int, default=VAULT_MIN_IMMUT, action=Given,
-                   help="immutability days (vm --repo hardened: default 7)")
-    p.add_argument("--platform", choices=list(BLOCK_GEN), default="azure", action=Given)
+    p.add_argument("--immut", type=int, default=VAULT_MIN_IMMUT, action=RecordTyped,
+                   help="immutability days")
+    p.add_argument("--platform", choices=list(BLOCK_GEN), default="azure", action=RecordTyped)
     _add_growth(p)
     p.add_argument("--window", type=float, default=8, help="backup window hours")
     _add_output(p)
@@ -839,9 +835,9 @@ def parser():
     vm.add_argument("--repo", choices=["vault", "hardened"], default="vault",
                     help="primary target: Vault, or a local hardened repository")
     vm.add_argument("--archive", action="store_true", help="enable Vault Archive tier")
-    vm.add_argument("--archive-days", type=int, default=ARCHIVE_MIN_MOVE, action=Given,
+    vm.add_argument("--archive-days", type=int, default=ARCHIVE_MIN_MOVE, action=RecordTyped,
                     help="move to archive after N days (>=90)")
-    vm.add_argument("--archive-immut", type=int, default=ARCHIVE_MIN_IMMUT, action=Given,
+    vm.add_argument("--archive-immut", type=int, default=ARCHIVE_MIN_IMMUT, action=RecordTyped,
                     help="Vault Archive immutability days (>=180)")
     vm.add_argument("--standalone", action="store_true", help="standalone (full) archives")
     nas = sub.add_parser("nas", help="NAS/Object -> Vault")
