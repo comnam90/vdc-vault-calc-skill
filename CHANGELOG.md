@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-03
+
 ### Added
 
 - `vm --repo hardened` sizes VM/Agent backups to a local hardened repository on its own. It prints `repo=hardened local_tb=… workspace_tb=…`: the local repository's storage, and the working space already inside it. The local figure is never Vault.
@@ -108,7 +110,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guidance for sizing backup copy jobs as separate runs.
 - Plugin and marketplace manifests, so the repository installs as a Claude Code plugin.
 
-[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.0...v0.1.1

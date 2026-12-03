@@ -12,7 +12,7 @@ import sys
 import urllib.error
 import urllib.request
 
-VERSION = "0.2.1"  # keep in step with plugin/.claude-plugin/plugin.json
+VERSION = "0.3.0"  # keep in step with plugin/.claude-plugin/plugin.json
 BASE_URL = os.environ.get("VCALC_BASE_URL", "https://calculator.veeam.com/vse/api")
 BLOCK_GEN = {"azure": 10, "aws": 30}
 DISK_ARCHIVE, DISK_CAPACITY = 4, 13
@@ -44,7 +44,7 @@ DEFAULT_MOVE_DAYS = 14
 MIN_CHANGE = 0.1         # daily change, %
 
 SCHEMA = """vcalc.py vm   --tb N [--repo vault|hardened] [--change 1] [--reduction 50] [--days 30] [--weeks 0]
-              [--months 0] [--years 0] [--immut 30] [--platform azure|aws]
+              [--months 0] [--years 0] [--immut 30 (hardened: 7)] [--platform azure|aws]
               [--archive [--archive-days 90] [--archive-immut 180] [--standalone]]
               [--growth 0 --forecast-years 0] [--window 8] [--copy "k=v,..."]...
               [--capacity copy|move|both [--move-days 14] [--capacity-immut 30]] (--repo hardened only)
