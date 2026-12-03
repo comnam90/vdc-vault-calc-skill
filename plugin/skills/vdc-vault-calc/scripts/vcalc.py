@@ -29,9 +29,11 @@ HARDENED_MAX_IMMUT = 9999
 # Sent on a hardened repository request, where block generation has no effect
 # (it applies to object storage only); 10 is the web UI's value.
 HARDENED_BLOCK_GEN = 10
-# A Vault capacity tier behind a hardened repository (a SOBR): its immutability
-# range (VBR: 30-999 days for a Vault capacity tier) and the default operational
-# restore (move) window, VBR's default.
+# A Vault capacity tier behind a hardened repository (a SOBR). Vault immutability
+# is 30-999 days (Help Center: Veeam Data Cloud Vault Considerations and
+# Limitations). The default move (operational restore) window is the calculator's
+# own floor: it keeps at least 14 local points, so windows up to 14 size the same
+# (observed live, 2026-12-02).
 CAPACITY_MIN_IMMUT = VAULT_MIN_IMMUT
 CAPACITY_MAX_IMMUT = 999
 DEFAULT_MOVE_DAYS = 14
@@ -245,7 +247,7 @@ def _vol_tb(data, purpose):
 VM_ROUNDING = {"puts_k_mo_perf": round, "puts_k_mo_arch": _r2}
 
 
-def figures_vm(data):
+def figures_vm(data, a):
     """Unrounded VM/Agent figures from an API response's data."""
     t = data.get("transactions") or {}
     pt = t.get("performanceTierTransactions") or {}
@@ -315,10 +317,14 @@ def hardened_tier_problems(a):
     return errs
 
 
-def archive_flags_typed(a):
+def typed_among(a, dests):
+    """The flags among dests (argparse names) typed on the command line, as --flag names."""
     typed = typed_flags(a)
-    return [f"--{k.replace('_', '-')}" for k in ("archive", "archive_days", "archive_immut", "standalone")
-            if k in typed]
+    return [f"--{k.replace('_', '-')}" for k in dests if k in typed]
+
+
+def archive_flags_typed(a):
+    return typed_among(a, ("archive", "archive_days", "archive_immut", "standalone"))
 
 
 def capacity_flag_problems(a):
@@ -327,9 +333,7 @@ def capacity_flag_problems(a):
     if a.capacity and a.repo != "hardened":
         errs.append("--capacity needs --repo hardened (a SOBR with a hardened repository performance tier)")
     if not a.capacity:
-        typed = typed_flags(a)
-        errs += [f"--{k.replace('_', '-')} needs --capacity" for k in ("move_days", "capacity_immut")
-                 if k in typed]
+        errs += [f"{flag} needs --capacity" for flag in typed_among(a, ("move_days", "capacity_immut"))]
     return errs
 
 
@@ -362,14 +366,10 @@ def build_hardened(a, block_gen):
 HARDENED_ROUNDING = {"repo": _keep}
 
 
-def figures_local(data):
-    return {"repo": "hardened", **figures_hardened(data)}
-
-
-def figures_hardened(data):
+def figures_hardened(data, a):
     """Unrounded hardened repository figures. The local figure is the calculator's
     total storage (the block-repository disk entry), working space included."""
-    return {"local_tb": float(data.get("totalStorageTB") or 0),
+    return {"repo": "hardened", "local_tb": float(data.get("totalStorageTB") or 0),
             "workspace_tb": (data.get("workspaceGB") or 0) / 1024}
 
 
@@ -385,13 +385,15 @@ def problems_sobr(a):
         errs.append(f"--days must be >= {VAULT_MIN_DAYS} for Vault")
     if a.days < a.capacity_immut:
         errs.append(f"--days ({a.days}) must be >= --capacity-immut ({a.capacity_immut})")
+    window_typed = "move_days" in typed_flags(a)
     if a.capacity == "copy":
-        if "move_days" in typed_flags(a):
+        if window_typed:
             errs.append("--move-days needs --capacity move or both (a copy policy has no window)")
     elif a.move_days < 0:
         errs.append("--move-days must be >= 0")
     elif a.move_days < a.immut:
-        errs.append(f"--move-days ({a.move_days}) must be >= --immut ({a.immut}): a window shorter "
+        given = a.move_days if window_typed else f"{a.move_days}, the default"
+        errs.append(f"--move-days ({given}) must be >= --immut ({a.immut}): a window shorter "
                     "than the hardened lock isn't sized yet")
     archive = archive_flags_typed(a)
     if archive:
@@ -410,8 +412,9 @@ def build_sobr(a, block_gen):
     p.update({"isCapTierVDCV": True,
               "copyCapacityTierEnabled": a.capacity in ("copy", "both"),
               "moveCapacityTierEnabled": a.capacity in ("move", "both"),
-              "capacityTierDays": a.move_days,
               "immutableCap": True, "immutableCapDays": a.capacity_immut})
+    if a.capacity != "copy":  # a copy policy has no window: keep the request's own
+        p["capacityTierDays"] = a.move_days
     return p
 
 
@@ -422,7 +425,7 @@ def figures_sobr(data, a):
     """Unrounded SOBR figures. totalStorageTB is the local tier only; the Vault
     capacity tier is its own disk entry, immutability overhead included."""
     return {"repo": "hardened", "capacity": a.capacity, "platform": a.platform,
-            **figures_hardened(data),
+            **figures_hardened(data, a),
             "vault_tb": _vol_tb(data, DISK_CAPACITY),
             "immut_overhead_tb": (data.get("capacityTierImmutabilityTaxGB") or 0) / 1024}
 
@@ -475,7 +478,7 @@ def build_nas(a, block_gen=None):
 NAS_ROUNDING = {"puts_mo": _keep}  # raw PUT counts, already whole
 
 
-def figures_nas(data):
+def figures_nas(data, a):
     """Unrounded NAS/Object figures from an API response's data."""
     pr = data.get("primaryRepo") or {}
     oc = pr.get("objectCapacityTB") or {}
@@ -504,11 +507,12 @@ class Target:
     path: str
     validate: object   # fn(args) -> raises UsageError
     build: object      # fn(args, block_gen) -> payload
-    figures_of: object  # fn(data) -> unrounded figures
+    figures_of: object  # fn(data, args) -> unrounded figures
     rounding: dict
     block_gen: int
     args: object = None
     error: str = None
+    local: bool = False  # a local repository primary: its line opens with no platform=
     points_req: "Target" = None  # a second request whose restore points this target prints
     payload: dict = None
     body: dict = None
@@ -532,8 +536,10 @@ class Target:
 ENGINES = {
     "vm": ("/VmAgent", validate_vm, build_vm, figures_vm, VM_ROUNDING),
     "nas": ("/Unstructured", validate_nas, build_nas, figures_nas, NAS_ROUNDING),
-    "hardened": ("/VmAgent", validate_hardened, build_hardened, figures_local, HARDENED_ROUNDING),
+    "hardened": ("/VmAgent", validate_hardened, build_hardened, figures_hardened, HARDENED_ROUNDING),
+    "sobr": ("/VmAgent", validate_sobr, build_sobr, figures_sobr, SOBR_ROUNDING),
 }
+LOCAL_ENGINES = ("hardened", "sobr")  # their primary is a local repository, not Vault
 
 
 def engine_target(name, engine, args, block_gen=None):
@@ -541,14 +547,14 @@ def engine_target(name, engine, args, block_gen=None):
     path, validate, build, figures_of, rounding = ENGINES[engine]
     if block_gen is None:
         block_gen = platform_block_gen(args)
-    return Target(name, path, validate, build, figures_of, rounding, block_gen, args=args)
+    return Target(name, path, validate, build, figures_of, rounding, block_gen, args=args,
+                  local=engine in LOCAL_ENGINES)
 
 
 def targets_vm(cli):
     a = resolve_vm(cli)
     if a.repo == "hardened" and a.capacity:
-        return [Target("primary", "/VmAgent", validate_sobr, build_sobr, lambda data: figures_sobr(data, a),
-                       SOBR_ROUNDING, block_gen=platform_block_gen(a), args=a)]
+        return [engine_target("primary", "sobr", a)]  # block generation is the Vault capacity tier's
     if a.repo == "hardened":
         return [engine_target("primary", "hardened", a, block_gen=HARDENED_BLOCK_GEN)]
     return [engine_target("primary", "vm", a)]
@@ -598,10 +604,10 @@ def build_cloud(a, block_gen=None):
 CLOUD_ROUNDING = {"platform": _keep, "points_drift_tb": _r2}
 
 
-def figures_cloud(data, platform):
+def figures_cloud(data, a):
     """Unrounded cloud figures: the VM object (backup) tier, which is the Vault figure."""
     obj = ((data.get("vmResults") or {}).get("objectRes")) or {}
-    return {"vault_tb": float(obj.get("capacityTB") or 0), "platform": platform}
+    return {"vault_tb": float(obj.get("capacityTB") or 0), "platform": a.platform}
 
 
 def cloud_points_args(a):
@@ -625,7 +631,7 @@ def targets_cloud(cli):
     if a.immut is None:  # like the web UI, immutability defaults to retention
         a.immut = a.days
     t = Target("primary", "/PublicCloud", validate_cloud, build_cloud,
-               lambda data: figures_cloud(data, a.platform), CLOUD_ROUNDING,
+               figures_cloud, CLOUD_ROUNDING,
                block_gen=CLOUD_BLOCK_GEN[a.platform], args=a)
     if a.points:
         # /PublicCloud returns no restore points, so --points asks the VM engine
@@ -811,9 +817,10 @@ def points_lines(t):
 
 def target_head(t):
     """The keys that open a labelled target: its name, then the platform it was
-    sized on. A local repository isn't Vault, so its line carries no platform."""
+    sized on. A local repository isn't Vault, so its head carries no platform
+    (a SOBR's figures carry it after capacity=)."""
     head = {"target": t.name}
-    if "repo" not in t.figures:
+    if not t.local:
         head["platform"] = t.args.platform
     return head
 
@@ -1009,7 +1016,7 @@ def main(argv=None):
         print("\n".join(label(r) + json.dumps(r.body, separators=(",", ":")) for r in requests))
         return 0
     for r in requests:
-        r.figures = r.figures_of(r.data)
+        r.figures = r.figures_of(r.data, r.args)
     for t in targets:
         if t.points_req:
             cloud_points_drift(t)

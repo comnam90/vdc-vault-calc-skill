@@ -69,6 +69,21 @@
     "lines": ["repo=hardened capacity=move platform=azure local_tb=29.0 workspace_tb=10.9 vault_tb=41.2 immut_overhead_tb=6.4"]
   },
   {
+    "name": "SOBR: move policy at the defaults (reference.md example)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "move"],
+    "lines": ["repo=hardened capacity=move platform=azure local_tb=29.0 workspace_tb=10.9 vault_tb=41.2 immut_overhead_tb=6.4"]
+  },
+  {
+    "name": "SOBR: move policy on an AWS Vault capacity tier, window equal to the lock",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "move", "--immut", "14", "--platform", "aws"],
+    "lines": ["repo=hardened capacity=move platform=aws local_tb=29.0 workspace_tb=10.9 vault_tb=44.3 immut_overhead_tb=9.6"]
+  },
+  {
+    "name": "SOBR: copy and move policies on an AWS Vault capacity tier",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "both", "--platform", "aws"],
+    "lines": ["repo=hardened capacity=both platform=aws local_tb=29.0 workspace_tb=10.9 vault_tb=46.6 immut_overhead_tb=9.6"]
+  },
+  {
     "name": "SOBR: copy and move policies",
     "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "both"],
     "lines": ["repo=hardened capacity=both platform=azure local_tb=29.0 workspace_tb=10.9 vault_tb=43.4 immut_overhead_tb=6.4"]

@@ -60,8 +60,7 @@ class TestSobrRequest(unittest.TestCase):
 
     def test_copy_turns_on_the_copy_policy_and_the_vault_capacity_tier(self):
         self.assertEqual(self.changed(COPY), {
-            "copyCapacityTierEnabled": True, "isCapTierVDCV": True,
-            "capacityTierDays": 14, "immutableCapDays": 30,
+            "copyCapacityTierEnabled": True, "isCapTierVDCV": True, "immutableCapDays": 30,
         })
 
     def test_move_and_both_send_the_window(self):
@@ -197,7 +196,9 @@ class TestSobrRules(unittest.TestCase):
 
     def test_a_window_shorter_than_the_lock_is_not_sized_yet(self):
         err = self.rejected(MOVE + ["--immut", "30"])
-        self.assertIn("--move-days (14) must be >= --immut (30)", err)
+        self.assertIn("--move-days (14, the default) must be >= --immut (30)", err)
+        err = self.rejected(MOVE + ["--immut", "30", "--move-days", "21"])
+        self.assertIn("--move-days (21) must be >= --immut (30)", err)
 
     def test_a_window_equal_to_the_lock_is_sized(self):
         rc, _, _, fake = run_cli(MOVE + ["--move-days", "14"], RESPONSES)
