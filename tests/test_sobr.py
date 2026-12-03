@@ -28,7 +28,8 @@ def by_payload(payload):
 
 
 RESPONSES = {"/VmAgent": by_payload}
-HARDENED = ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3"]
+NO_GFS = ["vm", "--repo", "hardened", "--tb", "31.9"]
+HARDENED = NO_GFS + ["--weeks", "5", "--months", "12", "--years", "3"]
 COPY = HARDENED + ["--capacity", "copy"]
 MOVE = HARDENED + ["--capacity", "move", "--immut", "14"]
 BOTH = HARDENED + ["--capacity", "both", "--immut", "14"]
@@ -301,10 +302,10 @@ class TestSobrRules(unittest.TestCase):
 
     def test_archive_needs_an_azure_capacity_tier(self):
         err = self.rejected(MOVE_ARCHIVE + ["--platform", "aws"])
-        self.assertEqual(err, "error: Vault Archive needs an Azure-edition Vault capacity tier\n")
+        self.assertEqual(err, "error: Vault Archive needs an Azure-edition Vault capacity tier (--platform azure)\n")
 
     def test_archive_rules_apply_behind_a_capacity_tier(self):
-        err = self.rejected(HARDENED[:5] + ["--months", "3", "--capacity", "move", "--archive",
+        err = self.rejected(NO_GFS + ["--months", "3", "--capacity", "move", "--archive",
                                              "--archive-days", "89", "--archive-immut", "179"])
         self.assertEqual(err, "error: --archive-days must be >= 90 for Vault Archive; "
                               "--archive-immut must be >= 180 days (Vault Archive minimum); "
@@ -312,7 +313,7 @@ class TestSobrRules(unittest.TestCase):
 
     def test_archive_at_the_rule_minimums_is_sized(self):
         for gfs in (["--weeks", "26"], ["--months", "6"], ["--years", "1"]):
-            rc, _, err, _ = run_cli(HARDENED[:5] + gfs + ["--capacity", "copy", "--archive"], RESPONSES)
+            rc, _, err, _ = run_cli(NO_GFS + gfs + ["--capacity", "copy", "--archive"], RESPONSES)
             self.assertEqual((rc, err), (0, ""), gfs)
 
     def test_every_problem_in_one_error(self):

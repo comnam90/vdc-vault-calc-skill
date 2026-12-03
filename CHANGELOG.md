@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The marketplace now installs the plugin from the latest release tag (`v0.2.1`) instead of main. Before this, a new install got main's unreleased code under the current version number.
+- The Vault Archive Azure-only error now names the setting to change: `(--platform azure)`, or `(platform azure)` in a copy spec.
 
 ## [0.2.1] - 2026-12-02
 

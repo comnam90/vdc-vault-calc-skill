@@ -22,6 +22,8 @@ VAULT_MIN_DAYS = 30      # Vault retention, days
 VAULT_MIN_IMMUT = 30     # Vault Foundation/Advanced immutability, days
 ARCHIVE_MIN_IMMUT = 180  # Vault Archive immutability, days
 ARCHIVE_MIN_MOVE = 90    # SOBR archive tier move (offload) period, days
+# Vault Archive needs a GFS period that keeps a point 180 days: any one of these
+ARCHIVE_GFS_MIN_WEEKS, ARCHIVE_GFS_MIN_MONTHS, ARCHIVE_GFS_MIN_YEARS = 26, 6, 1
 # Hardened repository immutability range (VBR: "a value between 7 and 9999 days";
 # 7 is the PowerShell default). The local target has no Vault minimums.
 HARDENED_MIN_IMMUT = 7
@@ -189,13 +191,15 @@ def archive_problems(a, tier, key=cli_flag):
         return []
     errs = []
     if a.platform != "azure":
-        errs.append(f"Vault Archive needs an Azure-edition Vault {tier} tier")
+        errs.append(f"Vault Archive needs an Azure-edition Vault {tier} tier ({key('platform')} azure)")
     if a.archive_days < ARCHIVE_MIN_MOVE:
         errs.append(f"{key('archive-days')} must be >= {ARCHIVE_MIN_MOVE} for Vault Archive")
     if a.archive_immut < ARCHIVE_MIN_IMMUT:
         errs.append(f"{key('archive-immut')} must be >= {ARCHIVE_MIN_IMMUT} days (Vault Archive minimum)")
-    if not (a.weeks >= 26 or a.months >= 6 or a.years >= 1):
-        errs.append(f"Vault Archive needs {key('weeks')}>=26 or {key('months')}>=6 or {key('years')}>=1")
+    if not (a.weeks >= ARCHIVE_GFS_MIN_WEEKS or a.months >= ARCHIVE_GFS_MIN_MONTHS
+            or a.years >= ARCHIVE_GFS_MIN_YEARS):
+        errs.append(f"Vault Archive needs {key('weeks')}>={ARCHIVE_GFS_MIN_WEEKS} or "
+                    f"{key('months')}>={ARCHIVE_GFS_MIN_MONTHS} or {key('years')}>={ARCHIVE_GFS_MIN_YEARS}")
     return errs
 
 
@@ -256,20 +260,29 @@ def _vol_tb(data, purpose):
     return sum(v.get("diskGB", 0) for v in vols if v.get("diskPurpose") == purpose) / 1024
 
 
-VM_ROUNDING = {"puts_k_mo_perf": round, "puts_k_mo_arch": _r2}
+ARCHIVE_ROUNDING = {"puts_k_mo_arch": _r2}
+VM_ROUNDING = {"puts_k_mo_perf": round, **ARCHIVE_ROUNDING}
+
+
+def _puts(data, tier):
+    t = ((data.get("transactions") or {}).get(f"{tier}TierTransactions")) or {}
+    return [t.get("firstMonthTransactions") or 0, t.get("finalMonthTransactions") or 0]
+
+
+def figures_archive(data):
+    """Unrounded Vault Archive figures: its disk entries and its PUTs."""
+    return {"archive_tb": _vol_tb(data, DISK_ARCHIVE), "puts_k_mo_arch": _puts(data, "archive")}
 
 
 def figures_vm(data, a):
     """Unrounded VM/Agent figures from an API response's data."""
-    t = data.get("transactions") or {}
-    pt = t.get("performanceTierTransactions") or {}
-    at = t.get("archiveTierTransactions") or {}
+    arch = figures_archive(data)
     out = {
         "vault_tb": float(data.get("totalStorageTB") or 0),
-        "archive_tb": _vol_tb(data, DISK_ARCHIVE),
+        "archive_tb": arch["archive_tb"],
         "immut_overhead_tb": (data.get("performanceTierImmutabilityTaxGB") or 0) / 1024,
-        "puts_k_mo_perf": [pt.get("firstMonthTransactions") or 0, pt.get("finalMonthTransactions") or 0],
-        "puts_k_mo_arch": [at.get("firstMonthTransactions") or 0, at.get("finalMonthTransactions") or 0],
+        "puts_k_mo_perf": _puts(data, "performance"),
+        "puts_k_mo_arch": arch["puts_k_mo_arch"],
     }
     cap = _vol_tb(data, DISK_CAPACITY)
     if cap:
@@ -432,7 +445,7 @@ def build_sobr(a, block_gen):
     return p
 
 
-SOBR_ROUNDING = {"repo": _keep, "capacity": _keep, "platform": _keep, "puts_k_mo_arch": _r2}
+SOBR_ROUNDING = {"repo": _keep, "capacity": _keep, "platform": _keep, **ARCHIVE_ROUNDING}
 
 
 def figures_sobr(data, a):
@@ -444,8 +457,7 @@ def figures_sobr(data, a):
            "vault_tb": _vol_tb(data, DISK_CAPACITY),
            "immut_overhead_tb": (data.get("capacityTierImmutabilityTaxGB") or 0) / 1024}
     if a.archive:
-        vm = figures_vm(data, a)
-        out.update(archive_tb=vm["archive_tb"], puts_k_mo_arch=vm["puts_k_mo_arch"])
+        out.update(figures_archive(data))
     return out
 
 
