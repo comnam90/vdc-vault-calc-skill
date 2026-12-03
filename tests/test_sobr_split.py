@@ -76,6 +76,15 @@ class TestSplitRequests(unittest.TestCase):
         self.assertEqual((rc, sorted(windows(fake))), (0, [0, 30]))
         self.assertIn("local_tb sized with a 30-day window", err)
 
+    def test_the_article_fits_the_window(self):
+        argv = SPLIT[:-1] + ["8", "--move-days", "7", "--days", "30"]
+        _, _, err, _ = run_cli(argv, {"/VmAgent": "vm_sobr_split_window.json"})
+        self.assertTrue(err.endswith("local_tb sized with an 8-day window\n"), err)
+
+    def test_no_warning_when_a_request_fails(self):
+        rc, out, err, _ = run_cli(SPLIT, {"/VmAgent": RuntimeError("HTTP 500: boom")})
+        self.assertEqual((rc, out, err), (3, "", "error: HTTP 500: boom\n"))
+
     def test_both_policy_splits_too(self):
         argv = [x if x != "move" else "both" for x in SPLIT]
         rc, _, err, fake = run_cli(argv, {"/VmAgent": "vm_sobr_split_window.json"})

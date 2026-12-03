@@ -476,9 +476,16 @@ def sobr_split(t):
     t.tier, t.point_tiers, t.extra = "capacity", ("capacity", "archive"), [req]
     t.finish = sobr_local_figures
     t.warning = (f"--immut ({a.immut}) > --move-days ({a.move_days}): locked backups stay on the "
-                 f"hardened repository until their lock expires; local_tb sized with a "
-                 f"{a.immut}-day window")
+                 f"hardened repository until their lock expires; local_tb sized with "
+                 f"{indefinite_article(a.immut)} {a.immut}-day window")
     return t
+
+
+def indefinite_article(n):
+    """'an' before a number read with a vowel sound (8, 11, 18, 80-89, 800-899, ...)."""
+    digits = str(n)
+    an = digits.startswith("8") or (len(digits) % 3 == 2 and digits[:2] in ("11", "18"))
+    return "an" if an else "a"
 
 
 def sobr_local_figures(t):
@@ -1059,9 +1066,6 @@ def main(argv=None):
         for line in str(e).splitlines():
             print(f"error: {line}", file=sys.stderr)
         return 2
-    for t in targets:
-        if t.warning:
-            print(f"warning: {t.name}: {t.warning}", file=sys.stderr)
     requests = [r for t in targets for r in t.requests]
     for r in requests:
         r.payload = r.build(r.args, r.block_gen)
@@ -1073,7 +1077,14 @@ def main(argv=None):
         parts += [f"path={r.path}"] if labelled else []
         return " ".join(parts) + " " if parts else ""
 
+    def warn():
+        # Only beside a result: a failed request (exit 3) prints nothing but its error.
+        for t in targets:
+            if t.warning:
+                print(f"warning: {t.name}: {t.warning}", file=sys.stderr)
+
     if a.dry_run:
+        warn()
         print("\n".join(label(r) + json.dumps(r.payload, separators=(",", ":")) for r in requests))
         return 0
     try:
@@ -1082,6 +1093,7 @@ def main(argv=None):
     except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 3
+    warn()
     if a.raw:
         print("\n".join(label(r) + json.dumps(r.body, separators=(",", ":")) for r in requests))
         return 0
