@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - CLAUDE.md pointers to the pre-13.2 v13 docs and to the pages that govern SOBR immutability, plus a note in the `veeam-knowledge-service` skill on working around its broken version filter;
   - `CODING_STANDARDS.md` now allows a rule's upper bound where VBR documents one.
 
+### Changed
+
+- The marketplace now installs the plugin from the latest release tag (`v0.2.1`) instead of main. Before this, a new install got main's unreleased code under the current version number.
+
 ## [0.2.1] - 2026-12-02
 
 ### Changed
