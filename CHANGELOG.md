@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - a `live-pr` CI job that runs the live cases on any pull request touching them, `vcalc.py` or `tools/probe.py`;
   - `tests/test_vcalc.py` now runs through the CLI entry point, like the other test modules;
   - a live case for SKILL.md's NAS example, plus notes on the slice version rule (CLAUDE.md) and on editing `live_cases.json` as text (`tests/README.md`).
+  - a `CODING_STANDARDS.md` rule that a change lifting a limit removes every mention of it, including a contradicting Unreleased CHANGELOG bullet.
 
 ### Changed
 
