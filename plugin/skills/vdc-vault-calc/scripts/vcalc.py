@@ -94,12 +94,7 @@ rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
   at --growth, GFS capped at the points kept by year y: weeks=min(W,52(y+H)) months=min(M,12(y+H))
   years=min(Y,y+H), H = --migrated-years; days, immutability and archive unchanged. Not the web UI's
   projection years: a year-y line equals the UI at projection y with GFS set to its gfs= values.
---migrated-years H (vm, nas, cloud; needs --forecast-years 1-10, else exit 2; integer >=0, default 0):
-  years of existing backups brought into Vault at the start of the sizing period; they count as
-  already kept in every cap (growth still runs y=1..N). H >= the GFS retention years (with W<=52H,
-  M<=12H) sizes full retention every year, the web UI's behaviour: use it to reproduce a UI figure.
-  A SOBR (--capacity)
-  is sized per year like any target: a split sends both its requests each year, and warns once.
+  A SOBR (--capacity) is sized per year like any target: a split sends both its requests each year, and warns once.
   output: year=<y> gfs=<w>w/<m>m/<y>y <usual keys>, one line per year; json [{"year":1,"gfs":...,...},...];
   --dry-run/--raw lines: year=<y> <json> (year=<y> tier=<t> <json> on a split SOBR).
   --points: the final year's restore points only, after its line (json: "points" on the final row only);
@@ -109,6 +104,10 @@ rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
   total year=<y> vault_tb (+archive_tb); json [{"year":1,"targets":[{"target":...,"gfs":...,...}],
   "total":{...}},...]; --dry-run/--raw lines: target=<name> year=<y> path=<endpoint> <json>.
   --points: the final year only, each target's tier lines after its line, then its total, then the legend.
+--migrated-years H (vm, nas, cloud; needs --forecast-years 1-10, else exit 2; integer >=0, default 0):
+  years of existing backups brought into Vault at the start of the sizing period; they count as
+  already kept in every cap (growth still runs y=1..N). H >= the GFS retention years (with W<=52H,
+  M<=12H) sizes full retention every year, the web UI's behaviour: use it to reproduce a UI figure.
 output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overhead_tb,
             puts_k_mo perf/arch (first month / steady state, thousands of PUTs)
 output vm --repo hardened: repo=hardened local_tb (local storage, not Vault) workspace_tb
@@ -240,7 +239,7 @@ def validate_vm(a):
 
 
 def forecast_problems(a):
-    """--forecast-years rules. sized_targets reports them as the primary's problems."""
+    """Sizing period rules (--forecast-years, --migrated-years). sized_targets reports them as the primary's problems."""
     if not 0 <= a.forecast_years <= MAX_FORECAST_YEARS:
         return [f"--forecast-years must be 0-{MAX_FORECAST_YEARS} (0: full retention on today's source)"]
     if "migrated_years" not in typed_flags(a):
@@ -922,7 +921,7 @@ def year_args(a, y):
     as already kept. Daily retention, immutability and archive stay."""
     ya = argparse.Namespace(**vars(a))
     ya.forecast_years = y
-    kept = y + getattr(a, "migrated_years", 0)
+    kept = y + a.migrated_years
     ya.weeks = min(a.weeks, WEEKS_PER_YEAR * kept)
     ya.months = min(a.months, MONTHS_PER_YEAR * kept)
     ya.years = min(a.years, kept)

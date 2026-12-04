@@ -100,7 +100,7 @@ class TestYearRequests(unittest.TestCase):
         self.assertEqual([gfs_sent(c) for c in fake.calls],
                          [(4, 12, 3, 1), (4, 12, 3, 2), (4, 12, 3, 3), (4, 12, 3, 4), (4, 12, 3, 5)])
 
-    def test_migrated_years_issue_example(self):
+    def test_migrated_years_cap_yearlies_at_y_plus_h(self):
         rc, out, err, fake = run_cli(VM + ["--forecast-years", "3", "--migrated-years", "2"])
         self.assertEqual((rc, err), (0, ""))
         self.assertEqual([gfs_sent(c) for c in fake.calls], [(5, 12, 3, 1), (5, 12, 4, 2), (5, 12, 5, 3)])
