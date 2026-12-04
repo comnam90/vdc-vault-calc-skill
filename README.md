@@ -35,7 +35,7 @@ Each scenario takes the calculator's inputs: source size, change rate, retention
 
 Ask something like *"How much Vault do I need for 40 TiB of VMs with 30 days, 4 weeklies and 12 monthlies, plus a copy to a second region with 1 yearly?"*
 
-Requires Python 3 (standard library only) and outbound HTTPS to `calculator.veeam.com`.
+Requires Python 3 (standard library only) and outbound HTTPS to `calculator.veeam.com`. In claude.ai Chat and Cowork, `calculator.veeam.com` must be on the org's allowed domains (on Team and Enterprise plans only an org owner can add it). Claude Code usually doesn't need this.
 
 **Windows:** Python isn't installed by default, so install Python 3 first (for example from [python.org](https://www.python.org/downloads/windows/)). The skill tries `python3`, then `py -3`, then `python`, so the python.org launcher works without extra setup.
 
