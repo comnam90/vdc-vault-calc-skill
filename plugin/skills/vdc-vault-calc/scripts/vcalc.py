@@ -93,10 +93,14 @@ rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
   source (--growth unused). N>=1: one request and one line per year y=1..N, the source grown y years
   at --growth, GFS capped at the points kept by year y: weeks=min(W,52y) months=min(M,12y)
   years=min(Y,y); days, immutability and archive unchanged. Not the web UI's projection years:
-  a year-y line equals the UI at projection y with GFS set to its gfs= values. Not yet with --copy, a SOBR (--capacity) or
-  --points (exit 2).
+  a year-y line equals the UI at projection y with GFS set to its gfs= values. Not yet with a SOBR
+  (--capacity) or --points (exit 2).
   output: year=<y> gfs=<w>w/<m>m/<y>y <usual keys>, one line per year; json [{"year":1,"gfs":...,...},...];
   --dry-run/--raw lines: year=<y> <json>.
+  With --copy: each copy caps its own spec's GFS the same way. Per year, in declaration order, one
+  target=<name> year=<y> gfs=<w>w/<m>m/<y>y [platform=<p>] <usual keys> line per target, then
+  total year=<y> vault_tb (+archive_tb); json [{"year":1,"targets":[{"target":...,"gfs":...,...}],
+  "total":{...}},...]; --dry-run/--raw lines: target=<name> year=<y> path=<endpoint> <json>.
 output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overhead_tb,
             puts_k_mo perf/arch (first month / steady state, thousands of PUTs)
 output vm --repo hardened: repo=hardened local_tb (local storage, not Vault) workspace_tb
@@ -120,7 +124,7 @@ output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutabil
   and immut default 30. Keys: days weeks months years immut platform reduction; vm and cloud
   also archive archive-days archive-immut standalone
   (archive/standalone take no value; nas has no Vault Archive, so archive keys exit 2).
-  Inherited from the source: tb (after --source-unit), change, growth, forecast-years (0 for now; nas also
+  Inherited from the source: tb (after --source-unit), change, growth, forecast-years (nas also
   type, items-m, sources), and reduction unless set. Omitted keys use CLI defaults, NOT the
   primary's (days 30, no GFS, immut 30, platform azure, archive off, 90/180). Source-data or
   unknown keys: exit 2.
@@ -227,7 +231,7 @@ def validate_vm(a):
 
 def forecast_unsupported(a):
     """What a primary uses that --forecast-years can't size per year yet."""
-    out = ["--copy"] if getattr(a, "copy", None) else []
+    out = []
     if getattr(a, "repo", None) == "hardened" and getattr(a, "capacity", None):
         out.append("a SOBR (--repo hardened --capacity)")
     if a.points and a.cmd != "nas":  # nas rejects --points on its own
@@ -913,9 +917,10 @@ def year_args(a, y):
 
 
 def sized_targets(a):
-    """Every target the command sizes. With --forecast-years N (1-N), the primary is
-    sized once per year y = 1..N, in year order. Otherwise the targets are the primary
-    and its copies, and a rejected forecast is the primary's problem (exit 2 in check)."""
+    """Every target the command sizes. With --forecast-years N (1-N), the primary and
+    its copies are sized once per year y = 1..N, year by year, each capping its own GFS.
+    Otherwise the targets are the primary and its copies, and a rejected forecast is
+    the primary's problem (exit 2 in check)."""
     problems = forecast_problems(a)
     if problems or not a.forecast_years:
         targets = add_copies(a, TARGETS[a.cmd](a))
@@ -923,10 +928,14 @@ def sized_targets(a):
         return targets
     targets = []
     for y in range(1, a.forecast_years + 1):
-        for t in TARGETS[a.cmd](year_args(a, y)):
+        ya = year_args(a, y)
+        year = add_copies(ya, TARGETS[a.cmd](ya))
+        for t in year[1:]:  # a copy caps its own spec's GFS, not the primary's
+            t.args = year_args(t.args, y)
+        for t in year:
             for r in t.requests:
                 r.year = y
-            targets.append(t)
+        targets += year
     return targets
 
 
@@ -987,8 +996,53 @@ def _target_json(a, t):
     return s
 
 
+def total_figures(targets):
+    """The targets' total: Vault only, as a local repository's figure is never bought as Vault."""
+    total = {"vault_tb": _r(sum(t.figures.get("vault_tb", 0) for t in targets))}
+    if any(getattr(t.args, "archive", False) for t in targets):
+        total["archive_tb"] = _r(sum(t.figures.get("archive_tb", 0) for t in targets))
+    return total
+
+
+def target_lines(a, targets, head=lambda t: {}):
+    """One labelled line per target (with --points, its tier lines), and the legend.
+    head(t) adds keys after target=, before platform=."""
+    lines, legend = [], []
+    for t in targets:
+        s, th = round_figures(t.figures, t.rounding), target_head(t)
+        if "platform" in th:
+            s.pop("platform", None)  # already in the target prefix
+        th = {"target": th.pop("target"), **head(t), **th}
+        lines.append(f"{fmt_text(th)} {fmt_text(s)}")
+        if a.points:
+            *tiers, legend = points_lines(t)
+            lines += tiers
+            legend = [legend]
+    return lines, legend
+
+
+def render_year_groups(a, targets):
+    """Copies with --forecast-years: per year, one line per target then that year's total."""
+    years = {}
+    for t in targets:
+        years.setdefault(t.year, []).append(t)
+    if a.format == "json":
+        def doc(t):  # year is the entry's; each target keeps its own capped GFS
+            return {"target": t.name, "gfs": year_head(t)["gfs"], **target_head(t), **_target_json(a, t)}
+        entries = [{"year": y, "targets": [doc(t) for t in ts], "total": total_figures(ts)}
+                   for y, ts in years.items()]
+        return [json.dumps(entries, separators=(",", ":"))]
+    lines = []
+    for y, ts in years.items():
+        lines += target_lines(a, ts, year_head)[0]
+        lines.append(f"total year={y} " + fmt_text(total_figures(ts)))
+    return lines
+
+
 def render(a, targets, labelled):
     """Format the finished targets as output lines (the only stage that rounds)."""
+    if labelled and targets[0].year:
+        return render_year_groups(a, targets)
     if not labelled and targets[0].year:
         # One row per sizing period year (one primary, no copies or --points yet).
         if a.format == "json":
@@ -1004,23 +1058,11 @@ def render(a, targets, labelled):
         if a.points:
             lines += points_lines(t)
         return lines
-    # The total is Vault only: a local repository's figure is never bought as Vault.
-    total = {"vault_tb": _r(sum(t.figures.get("vault_tb", 0) for t in targets))}
-    if any(getattr(t.args, "archive", False) for t in targets):
-        total["archive_tb"] = _r(sum(t.figures.get("archive_tb", 0) for t in targets))
+    total = total_figures(targets)
     if a.format == "json":
         docs = [{**target_head(t), **_target_json(a, t)} for t in targets]
         return [json.dumps({"targets": docs, "total": total}, separators=(",", ":"))]
-    lines, legend = [], []
-    for t in targets:
-        s, head = round_figures(t.figures, t.rounding), target_head(t)
-        if "platform" in head:
-            s.pop("platform", None)  # already in the target prefix
-        lines.append(f"{fmt_text(head)} {fmt_text(s)}")
-        if a.points:
-            *tiers, legend = points_lines(t)
-            lines += tiers
-            legend = [legend]
+    lines, legend = target_lines(a, targets)
     lines.append("total " + fmt_text(total))
     return lines + legend
 

@@ -1,0 +1,3 @@
+target=primary platform=azure vault_tb=23.0 archive_tb=0.0 immut_overhead_tb=1.6 puts_k_mo_perf=12711/3122 puts_k_mo_arch=0.0/0.0
+target=copy1 platform=azure vault_tb=23.8 archive_tb=28.9 immut_overhead_tb=1.6 puts_k_mo_perf=12711/3122 puts_k_mo_arch=2.5/3.33
+total vault_tb=46.7 archive_tb=28.9

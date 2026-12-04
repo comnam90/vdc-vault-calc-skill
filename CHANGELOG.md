@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `--forecast-years N` works with `--copy` for `vm`, `nas` and `cloud` primaries. Each copy inherits the grown source and caps its own GFS per year by the same rule as the primary. Output is grouped by year: one `target=<name> year=<y> gfs=<w>w/<m>m/<y>y …` line per target in declaration order, then `total year=<y> vault_tb=…` (plus `archive_tb` when any target archives). `--format json` returns one entry per year with its `targets` and `total`, and `--dry-run` and `--raw` label each request `target=<name> year=<y> path=<endpoint>`. Every target is checked for every year before any request. `--copy` output without `--forecast-years` is unchanged.
+
 ### Changed
 
-- **Breaking:** `--forecast-years N` is now the sizing period, not the calculator's projection years. For `vm` (Vault, or `--repo hardened` without `--capacity`), `nas` and `cloud`, it prints one line per year *y* = 1..N: `year=<y> gfs=<w>w/<m>m/<y>y <usual keys>`. Each year grows the source for *y* years and caps GFS at the points kept by then (weeks ≤ 52·*y*, months ≤ 12·*y*, years ≤ *y*), so 7 yearlies are no longer all sized against year-1 data. N is 1–10. `--format json` prints an array of rows with `year` and `gfs`, and `--dry-run` and `--raw` label each request `year=<y>`. `--copy`, a SOBR (`--capacity`) and `--points` exit 2 with `--forecast-years` for now. Without the flag (or with `--forecast-years 0`), output and requests are unchanged. The year-N line matches the web UI's projection years only when the caps don't bite; the reference doc explains how to cross-check.
+- **Breaking:** `--forecast-years N` is now the sizing period, not the calculator's projection years. For `vm` (Vault, or `--repo hardened` without `--capacity`), `nas` and `cloud`, it prints one line per year *y* = 1..N: `year=<y> gfs=<w>w/<m>m/<y>y <usual keys>`. Each year grows the source for *y* years and caps GFS at the points kept by then (weeks ≤ 52·*y*, months ≤ 12·*y*, years ≤ *y*), so 7 yearlies are no longer all sized against year-1 data. N is 1–10. `--format json` prints an array of rows with `year` and `gfs`, and `--dry-run` and `--raw` label each request `year=<y>`. A SOBR (`--capacity`) and `--points` exit 2 with `--forecast-years` for now. Without the flag (or with `--forecast-years 0`), output and requests are unchanged. The year-N line matches the web UI's projection years only when the caps don't bite; the reference doc explains how to cross-check.
 
 - The marketplace now installs the plugin from the `v0.3.0` release tag.
 - The README lists the scenarios the skill sizes, and how to install it from the Claude desktop app.
