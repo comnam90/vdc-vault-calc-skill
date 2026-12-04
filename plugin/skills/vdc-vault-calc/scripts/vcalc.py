@@ -1043,13 +1043,13 @@ def render(a, targets, labelled):
         return render_year_groups(a, targets)
     if not labelled and targets[0].year:
         # One row per sizing period year; --points shows the final year's restore points only.
-        final = targets[-1]
+        final = max(t.year for t in targets)
         if a.format == "json":
-            rows = [{**year_head(t), **_target_json(a, t, t is final)} for t in targets]
+            rows = [{**year_head(t), **_target_json(a, t, t.year == final)} for t in targets]
             return [json.dumps(rows, separators=(",", ":"))]
         lines = [f"{fmt_text(year_head(t))} {fmt_text(round_figures(t.figures, t.rounding))}"
                  for t in targets]
-        return lines + (points_lines(final) if a.points else [])
+        return lines + (points_lines(targets[-1]) if a.points else [])
     if not labelled:
         t = targets[0]
         if a.format == "json":

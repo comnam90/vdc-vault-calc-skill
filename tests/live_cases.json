@@ -129,6 +129,7 @@
       "target=primary year=1 gfs=5w/12m/1y repo=hardened capacity=move platform=azure local_tb=30.8 workspace_tb=10.9 vault_tb=40.2 immut_overhead_tb=7.0",
       "target=copy1 year=1 gfs=0w/0m/1y platform=azure vault_tb=28.4",
       "total year=1 vault_tb=68.6",
+      "target=primary year=2 gfs=5w/12m/2y repo=hardened capacity=move platform=azure local_tb=32.7 workspace_tb=10.9 vault_tb=47.7 immut_overhead_tb=7.7",
       "target=copy1 year=2 gfs=0w/0m/2y platform=azure vault_tb=34.7",
       "total year=2 vault_tb=82.4"
     ],
