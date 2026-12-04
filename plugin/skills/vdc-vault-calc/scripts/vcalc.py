@@ -872,8 +872,9 @@ def _marked(key):
     return f"{_MARK}{key}{_MARK}"
 
 
-def copy_target(a, name, spec):
+def copy_target(a, name, spec, year=None):
     """A copy target: engine defaults, then inherited source data, then the spec.
+    With a sizing period year, the copy's own GFS is capped for that year.
 
     Spec problems and the engine's rules are both reported, so one run shows
     everything wrong with the target; rules that name a rejected key are left out.
@@ -886,6 +887,8 @@ def copy_target(a, name, spec):
     for k, v in values.items():
         setattr(c, k, v)
     c.points = a.points
+    if year:
+        c = year_args(c, year)
     t = engine_target(name, engine, c)
 
     def validate(args):
@@ -898,10 +901,11 @@ def copy_target(a, name, spec):
     return t
 
 
-def add_copies(a, targets):
-    """Append one target per --copy, named copy1, copy2, ... in declaration order."""
+def add_copies(a, targets, year=None):
+    """Append one target per --copy, named copy1, copy2, ... in declaration order
+    (each capped for the sizing period year, when given)."""
     for i, spec in enumerate(getattr(a, "copy", None) or [], 1):
-        targets.append(copy_target(a, f"copy{i}", spec))
+        targets.append(copy_target(a, f"copy{i}", spec, year))
     return targets
 
 
@@ -929,9 +933,7 @@ def sized_targets(a):
     targets = []
     for y in range(1, a.forecast_years + 1):
         ya = year_args(a, y)
-        year = add_copies(ya, TARGETS[a.cmd](ya))
-        for t in year[1:]:  # a copy caps its own spec's GFS, not the primary's
-            t.args = year_args(t.args, y)
+        year = add_copies(ya, TARGETS[a.cmd](ya), y)  # a copy caps its own spec's GFS
         for t in year:
             for r in t.requests:
                 r.year = y
@@ -973,11 +975,11 @@ def points_lines(t):
     return lines
 
 
-def target_head(t):
-    """The keys that open a labelled target: its name, then the platform it was
-    sized on. A local repository isn't Vault, so its head carries no platform
-    (a SOBR's figures carry it after capacity=)."""
-    head = {"target": t.name}
+def target_head(t, extra=None):
+    """The keys that open a labelled target: its name, any extra keys (a sizing period
+    row's gfs=), then the platform it was sized on. A local repository isn't Vault, so
+    its head carries no platform (a SOBR's figures carry it after capacity=)."""
+    head = {"target": t.name, **(extra or {})}
     if not t.local:
         head["platform"] = t.args.platform
     return head
@@ -1004,15 +1006,14 @@ def total_figures(targets):
     return total
 
 
-def target_lines(a, targets, head=lambda t: {}):
+def target_lines(a, targets, extra=lambda t: {}):
     """One labelled line per target (with --points, its tier lines), and the legend.
-    head(t) adds keys after target=, before platform=."""
+    extra(t) adds keys after target=, before platform=."""
     lines, legend = [], []
     for t in targets:
-        s, th = round_figures(t.figures, t.rounding), target_head(t)
+        s, th = round_figures(t.figures, t.rounding), target_head(t, extra(t))
         if "platform" in th:
             s.pop("platform", None)  # already in the target prefix
-        th = {"target": th.pop("target"), **head(t), **th}
         lines.append(f"{fmt_text(th)} {fmt_text(s)}")
         if a.points:
             *tiers, legend = points_lines(t)
@@ -1028,7 +1029,7 @@ def render_year_groups(a, targets):
         years.setdefault(t.year, []).append(t)
     if a.format == "json":
         def doc(t):  # year is the entry's; each target keeps its own capped GFS
-            return {"target": t.name, "gfs": year_head(t)["gfs"], **target_head(t), **_target_json(a, t)}
+            return {**target_head(t, {"gfs": year_head(t)["gfs"]}), **_target_json(a, t)}
         entries = [{"year": y, "targets": [doc(t) for t in ts], "total": total_figures(ts)}
                    for y, ts in years.items()]
         return [json.dumps(entries, separators=(",", ":"))]

@@ -214,6 +214,8 @@
       "target=primary year=1 gfs=5w/12m/1y platform=azure vault_tb=34.9",
       "target=copy1 year=1 gfs=0w/12m/1y platform=azure vault_tb=26.1 archive_tb=25.4",
       "total year=1 vault_tb=61.1 archive_tb=25.4",
+      "target=primary year=2 gfs=5w/12m/2y platform=azure vault_tb=41.9",
+      "target=copy1 year=2 gfs=0w/12m/2y platform=azure vault_tb=28.8 archive_tb=31.5",
       "total year=2 vault_tb=70.6 archive_tb=31.5"
     ]
   },
