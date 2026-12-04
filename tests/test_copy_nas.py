@@ -87,12 +87,12 @@ class TestNasCopyInheritance(unittest.TestCase):
 
     def test_source_data_inherited(self):
         src = ["--type", "object", "--items-m", "7", "--sources", "3", "--change", "2",
-               "--reduction", "20", "--growth", "10", "--forecast-years", "3"]
+               "--reduction", "20", "--growth", "10"]
         primary, copy = self.payloads("days=60", extra=src)
         self.assertEqual(copy["sourceData"], primary["sourceData"])
         self.assertEqual(copy["sourceData"], {
             "sourceType": 1, "sourceDataTB": 50.0, "itemsCountM": 7, "sourcesCount": 3,
-            "dataReductionPct": 20, "dailyChangeRatePct": 2, "yoYGrowthPct": 10, "projectionYears": 3})
+            "dataReductionPct": 20, "dailyChangeRatePct": 2, "yoYGrowthPct": 10, "projectionYears": 0})
 
     def test_default_items_follow_inherited_size(self):
         _, copy = self.payloads("", extra=["--source-unit", "tb"])

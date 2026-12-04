@@ -5,6 +5,15 @@
     "lines": ["vault_tb=23.8 archive_tb=28.9 immut_overhead_tb=1.6"]
   },
   {
+    "name": "VM sizing period: 3 years of 7 yearlies, one row per year (reference.md example)",
+    "args": ["vm", "--tb", "100", "--days", "35", "--weeks", "5", "--months", "12", "--years", "7", "--growth", "10", "--forecast-years", "3", "--archive"],
+    "lines": [
+      "year=1 gfs=5w/12m/1y vault_tb=81.9 archive_tb=79.8 immut_overhead_tb=5.5",
+      "year=2 gfs=5w/12m/2y vault_tb=90.1 archive_tb=98.6 immut_overhead_tb=6.1",
+      "year=3 gfs=5w/12m/3y vault_tb=99.2 archive_tb=120.5 immut_overhead_tb=6.7"
+    ]
+  },
+  {
     "name": "VM with a backup copy job to Vault + Vault Archive",
     "args": ["vm", "--tb", "31.9", "--copy", "weeks=5,months=12,years=3,archive"],
     "lines": [
@@ -39,9 +48,13 @@
     "lines": ["repo=hardened local_tb=26.5 workspace_tb=17.5"]
   },
   {
-    "name": "VM to a local hardened repository with growth (workspace ignores growth)",
+    "name": "VM to a local hardened repository with growth, one row per year (workspace ignores growth)",
     "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--growth", "10", "--forecast-years", "3"],
-    "lines": ["repo=hardened local_tb=40.9 workspace_tb=10.9"]
+    "lines": [
+      "year=1 gfs=0w/0m/0y repo=hardened local_tb=35.7 workspace_tb=10.9",
+      "year=2 gfs=0w/0m/0y repo=hardened local_tb=38.1 workspace_tb=10.9",
+      "year=3 gfs=0w/0m/0y repo=hardened local_tb=40.9 workspace_tb=10.9"
+    ]
   },
   {
     "name": "VM to a local hardened repository with a backup copy job to Vault + Vault Archive (topology A)",
@@ -139,10 +152,24 @@
     ]
   },
   {
-    "name": "NAS to Vault (checked against the web page by hand)",
+    "name": "NAS to Vault (checked against the web page by hand; the final year is the web page's figure)",
     "args": ["nas", "--tb", "818.55", "--change", "0.1", "--immut", "90", "--days", "180", "--weeks", "4",
              "--months", "12", "--years", "5", "--growth", "15.87", "--forecast-years", "5"],
-    "lines": ["vault_tb=2195.7"]
+    "lines": [
+      "year=1 gfs=4w/12m/1y vault_tb=1166.9",
+      "year=2 gfs=4w/12m/2y vault_tb=1366.9",
+      "year=3 gfs=4w/12m/3y vault_tb=1601.0",
+      "year=4 gfs=4w/12m/4y vault_tb=1875.0",
+      "year=5 gfs=4w/12m/5y vault_tb=2195.7"
+    ]
+  },
+  {
+    "name": "NAS sizing period shorter than the yearlies (yearlies capped per year)",
+    "args": ["nas", "--tb", "50", "--weeks", "4", "--months", "12", "--years", "3", "--growth", "10", "--forecast-years", "2"],
+    "lines": [
+      "year=1 gfs=4w/12m/1y vault_tb=88.4 vault_tb_m1=80.9 gfs_tb=21.5",
+      "year=2 gfs=4w/12m/2y vault_tb=101.3 vault_tb_m1=93.1 gfs_tb=27.8"
+    ]
   },
   {
     "name": "NAS to Vault with 12 monthlies (SKILL.md example)",
@@ -167,6 +194,11 @@
       "target=copy1 platform=azure vault_tb=23.8 archive_tb=28.9",
       "total vault_tb=61.2 archive_tb=28.9"
     ]
+  },
+  {
+    "name": "VB for Azure sizing period shorter than the yearlies (cloud)",
+    "args": ["cloud", "--platform", "azure", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--growth", "10", "--forecast-years", "2"],
+    "lines": ["year=1 gfs=5w/12m/1y vault_tb=34.9 platform=azure", "year=2 gfs=5w/12m/2y vault_tb=41.9 platform=azure"]
   },
   {
     "name": "VB for Azure to Vault (cloud); /PublicCloud still equals /VmAgent at 10 days",
