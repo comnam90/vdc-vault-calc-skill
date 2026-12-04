@@ -86,6 +86,45 @@ class TestYearRequests(unittest.TestCase):
         self.assertEqual([gfs_sent(c) for c in fake.calls], [(5, 12, 1, 1), (5, 12, 2, 2)])
         self.assertEqual(out.splitlines()[0], "year=1 gfs=5w/12m/1y vault_tb=37.5 platform=azure")
 
+    def test_caps_never_extend_retention_past_the_policy(self):
+        argv = ["vm", "--tb", "10", "--days", "30", "--weeks", "4", "--months", "12", "--years", "3",
+                "--forecast-years", "5"]
+        _, _, _, fake = run_cli(argv)
+        self.assertEqual([gfs_sent(c) for c in fake.calls],
+                         [(4, 12, 1, 1), (4, 12, 2, 2), (4, 12, 3, 3), (4, 12, 3, 4), (4, 12, 3, 5)])
+
+    def test_migrated_years_add_to_every_cap_but_not_growth(self):
+        argv = ["vm", "--tb", "10", "--days", "30", "--weeks", "4", "--months", "12", "--years", "3",
+                "--forecast-years", "5", "--migrated-years", "2"]
+        _, _, _, fake = run_cli(argv)
+        self.assertEqual([gfs_sent(c) for c in fake.calls],
+                         [(4, 12, 3, 1), (4, 12, 3, 2), (4, 12, 3, 3), (4, 12, 3, 4), (4, 12, 3, 5)])
+
+    def test_migrated_years_issue_example(self):
+        rc, out, err, fake = run_cli(VM + ["--forecast-years", "3", "--migrated-years", "2"])
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual([gfs_sent(c) for c in fake.calls], [(5, 12, 3, 1), (5, 12, 4, 2), (5, 12, 5, 3)])
+        self.assertEqual([line.split(" ", 2)[1] for line in out.splitlines()],
+                         ["gfs=5w/12m/3y", "gfs=5w/12m/4y", "gfs=5w/12m/5y"])
+
+    def test_migrated_history_covering_retention_sizes_full_retention_every_year(self):
+        _, out, _, fake = run_cli(VM + ["--forecast-years", "3", "--migrated-years", "7"])
+        self.assertEqual([gfs_sent(c) for c in fake.calls], [(5, 12, 7, 1), (5, 12, 7, 2), (5, 12, 7, 3)])
+        self.assertEqual([line.split(" ", 2)[1] for line in out.splitlines()], ["gfs=5w/12m/7y"] * 3)
+
+    def test_migrated_years_caps_weeks_and_months_too(self):
+        _, _, _, fake = run_cli(["vm", "--tb", "10", "--weeks", "60", "--months", "30",
+                                 "--forecast-years", "2", "--migrated-years", "1"])
+        self.assertEqual([gfs_sent(c) for c in fake.calls], [(60, 24, 0, 1), (60, 30, 0, 2)])
+
+    def test_migrated_years_nas_and_cloud(self):
+        _, _, _, fake = run_cli(["nas", "--tb", "50", "--years", "5", "--forecast-years", "2",
+                                 "--migrated-years", "1"])
+        self.assertEqual([gfs_sent(c) for c in fake.calls], [(0, 0, 2, 1), (0, 0, 3, 2)])
+        _, _, _, fake = run_cli(["cloud", "--platform", "azure", "--tb", "10", "--years", "5",
+                                 "--forecast-years", "2", "--migrated-years", "1"], CLOUD)
+        self.assertEqual([gfs_sent(c) for c in fake.calls], [(0, 0, 2, 1), (0, 0, 3, 2)])
+
     def test_hardened_without_capacity(self):
         rc, out, _, fake = run_cli(["vm", "--repo", "hardened", "--tb", "31.9", "--years", "3",
                                     "--forecast-years", "2"], HARDENED)
@@ -156,6 +195,22 @@ class TestForecastRules(unittest.TestCase):
     def test_ten_is_allowed(self):
         rc, out, _, fake = run_cli(["vm", "--tb", "10", "--forecast-years", "10"])
         self.assertEqual((rc, len(fake.calls), len(out.splitlines())), (0, 10, 10))
+
+    def test_migrated_years_needs_a_sizing_period(self):
+        for extra in (["--migrated-years", "2"], ["--migrated-years", "0"],
+                      ["--migrated-years", "2", "--forecast-years", "0"]):
+            for cmd in (["vm", "--tb", "10"], ["nas", "--tb", "10"],
+                        ["cloud", "--platform", "azure", "--tb", "10"]):
+                self.rejected(cmd + extra, "--migrated-years needs --forecast-years 1-10")
+
+    def test_migrated_years_negative(self):
+        self.rejected(["vm", "--tb", "10", "--forecast-years", "2", "--migrated-years", "-1"],
+                      "--migrated-years must be >= 0")
+
+    def test_migrated_years_in_a_copy_spec(self):
+        err = self.rejected(["vm", "--tb", "10", "--forecast-years", "2", "--copy", "migrated-years=1"],
+                            "migrated-years is source data")
+        self.assertEqual(err.count("migrated-years is source data"), 1)
 
     def test_every_year_is_checked(self):
         # Vault rules are reported once, not once per year

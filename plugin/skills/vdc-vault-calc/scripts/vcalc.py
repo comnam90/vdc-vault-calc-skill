@@ -52,13 +52,13 @@ WEEKS_PER_YEAR, MONTHS_PER_YEAR = 52, 12
 SCHEMA = """vcalc.py vm   --tb N [--repo vault|hardened] [--change 1] [--reduction 50] [--days 30] [--weeks 0]
               [--months 0] [--years 0] [--immut 30 (hardened: 7)] [--platform azure|aws]
               [--archive [--archive-days 90] [--archive-immut 180] [--standalone]]
-              [--growth 0 --forecast-years 0] [--window 8] [--copy "k=v,..."]...
+              [--growth 0 --forecast-years 0 [--migrated-years 0]] [--window 8] [--copy "k=v,..."]...
               [--capacity copy|move|both [--move-days 14] [--capacity-immut 30]] (--repo hardened only)
 vcalc.py nas  --tb N [--type nas|object] [--items-m =int(tb)] [--sources 1] [--change 0.5] [--reduction 10]
               [--days 30] [--weeks 0] [--months 0] [--years 0] [--immut 30] [--platform azure|aws]
-              [--growth 0 --forecast-years 0] [--window 8] [--copy "k=v,..."]...
+              [--growth 0 --forecast-years 0 [--migrated-years 0]] [--window 8] [--copy "k=v,..."]...
 vcalc.py cloud --platform azure|aws --tb N [--change 1] [--reduction 50] [--days 30] [--weeks 0]
-              [--months 0] [--years 0] [--immut =days] [--growth 0 --forecast-years 0]
+              [--months 0] [--years 0] [--immut =days] [--growth 0 --forecast-years 0 [--migrated-years 0]]
               [--copy "k=v,..."]...
               (VB for Azure / VB for AWS VM backups straight to Vault; --platform required)
 common: --format text|json  --points (vm, cloud; restore point list)  --raw  --dry-run
@@ -91,9 +91,14 @@ rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
   Block generation is the appliance's, applied by the calculator: azure=10d, aws=25d.
 --forecast-years N (vm, nas, cloud): the sizing period, 0-10. 0 (default): full retention on today's
   source (--growth unused). N>=1: one request and one line per year y=1..N, the source grown y years
-  at --growth, GFS capped at the points kept by year y: weeks=min(W,52y) months=min(M,12y)
-  years=min(Y,y); days, immutability and archive unchanged. Not the web UI's projection years:
-  a year-y line equals the UI at projection y with GFS set to its gfs= values. A SOBR (--capacity)
+  at --growth, GFS capped at the points kept by year y: weeks=min(W,52(y+H)) months=min(M,12(y+H))
+  years=min(Y,y+H), H = --migrated-years; days, immutability and archive unchanged. Not the web UI's
+  projection years: a year-y line equals the UI at projection y with GFS set to its gfs= values.
+--migrated-years H (vm, nas, cloud; needs --forecast-years 1-10, else exit 2; integer >=0, default 0):
+  years of existing backups brought into Vault at the start of the sizing period; they count as
+  already kept in every cap (growth still runs y=1..N). H >= the GFS retention years (with W<=52H,
+  M<=12H) sizes full retention every year, the web UI's behaviour: use it to reproduce a UI figure.
+  A SOBR (--capacity)
   is sized per year like any target: a split sends both its requests each year, and warns once.
   output: year=<y> gfs=<w>w/<m>m/<y>y <usual keys>, one line per year; json [{"year":1,"gfs":...,...},...];
   --dry-run/--raw lines: year=<y> <json> (year=<y> tier=<t> <json> on a split SOBR).
@@ -127,7 +132,8 @@ output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutabil
   and immut default 30. Keys: days weeks months years immut platform reduction; vm and cloud
   also archive archive-days archive-immut standalone
   (archive/standalone take no value; nas has no Vault Archive, so archive keys exit 2).
-  Inherited from the source: tb (after --source-unit), change, growth, forecast-years (nas also
+  Inherited from the source: tb (after --source-unit), change, growth, forecast-years,
+  migrated-years (nas also
   type, items-m, sources), and reduction unless set. Omitted keys use CLI defaults, NOT the
   primary's (days 30, no GFS, immut 30, platform azure, archive off, 90/180). Source-data or
   unknown keys: exit 2.
@@ -237,6 +243,13 @@ def forecast_problems(a):
     """--forecast-years rules. sized_targets reports them as the primary's problems."""
     if not 0 <= a.forecast_years <= MAX_FORECAST_YEARS:
         return [f"--forecast-years must be 0-{MAX_FORECAST_YEARS} (0: full retention on today's source)"]
+    if "migrated_years" not in typed_flags(a):
+        return []
+    if a.migrated_years < 0:
+        return ["--migrated-years must be >= 0"]
+    if not a.forecast_years:
+        return [f"--migrated-years needs --forecast-years 1-{MAX_FORECAST_YEARS} (migrated history only "
+                "counts in a sizing period)"]
     return []
 
 
@@ -785,12 +798,14 @@ COPY_KEYS = {"vm": {**POLICY_KEYS, **ARCHIVE_KEYS}, "nas": POLICY_KEYS}
 COPY_REJECTS = {"nas": dict.fromkeys(ARCHIVE_KEYS, "NAS has no Vault Archive, so a nas copy takes no archive keys")}
 # Source data: always inherited, never settable in a spec (CLI key names).
 SOURCE_DATA_KEYS = {
-    "vm": ("tb", "source-unit", "change", "growth", "forecast-years"),
-    "nas": ("tb", "source-unit", "change", "growth", "forecast-years", "type", "items-m", "sources"),
+    "vm": ("tb", "source-unit", "change", "growth", "forecast-years", "migrated-years"),
+    "nas": ("tb", "source-unit", "change", "growth", "forecast-years", "migrated-years",
+            "type", "items-m", "sources"),
 }
 COPY_INHERITS = {
-    "vm": ("tb", "change", "growth", "forecast_years", "reduction"),
-    "nas": ("tb", "change", "growth", "forecast_years", "reduction", "type", "items_m", "sources"),
+    "vm": ("tb", "change", "growth", "forecast_years", "migrated_years", "reduction"),
+    "nas": ("tb", "change", "growth", "forecast_years", "migrated_years", "reduction",
+            "type", "items_m", "sources"),
 }
 # A cloud source's copy spec and inheritance are the vm ones.
 for _table in (COPY_KEYS, SOURCE_DATA_KEYS, COPY_INHERITS):
@@ -903,12 +918,14 @@ def add_copies(a, targets, year=None):
 
 def year_args(a, y):
     """a for sizing period year y: the source grown for y years, and GFS capped at the
-    points kept by the end of year y. Daily retention, immutability and archive stay."""
+    points kept by the end of year y, counting the migrated history's years (--migrated-years)
+    as already kept. Daily retention, immutability and archive stay."""
     ya = argparse.Namespace(**vars(a))
     ya.forecast_years = y
-    ya.weeks = min(a.weeks, WEEKS_PER_YEAR * y)
-    ya.months = min(a.months, MONTHS_PER_YEAR * y)
-    ya.years = min(a.years, y)
+    kept = y + getattr(a, "migrated_years", 0)
+    ya.weeks = min(a.weeks, WEEKS_PER_YEAR * kept)
+    ya.months = min(a.months, MONTHS_PER_YEAR * kept)
+    ya.years = min(a.years, kept)
     return ya
 
 
@@ -1125,6 +1142,8 @@ def _add_retention(p):
 def _add_growth(p):
     p.add_argument("--growth", type=float, default=0, help="annual growth %%")
     p.add_argument("--forecast-years", type=int, default=0)
+    p.add_argument("--migrated-years", type=int, default=0, action=RecordTyped,
+                   help="years of existing backups brought into Vault (with --forecast-years)")
 
 
 def _add_output(p, points_help=None):
