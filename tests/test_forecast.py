@@ -157,16 +157,6 @@ class TestForecastRules(unittest.TestCase):
         rc, out, _, fake = run_cli(["vm", "--tb", "10", "--forecast-years", "10"])
         self.assertEqual((rc, len(fake.calls), len(out.splitlines())), (0, 10, 10))
 
-    def test_sobr_not_supported_yet(self):
-        self.rejected(["vm", "--repo", "hardened", "--tb", "10", "--capacity", "move", "--forecast-years", "2"],
-                      "a SOBR (--repo hardened --capacity) isn't supported with --forecast-years yet")
-
-    def test_points_not_supported_yet(self):
-        self.rejected(["vm", "--tb", "10", "--forecast-years", "2", "--points"],
-                      "--points isn't supported with --forecast-years yet")
-        self.rejected(["cloud", "--platform", "azure", "--tb", "10", "--forecast-years", "2", "--points"],
-                      "--points isn't supported with --forecast-years yet", CLOUD)
-
     def test_every_year_is_checked(self):
         # Vault rules are reported once, not once per year
         err = self.rejected(["vm", "--tb", "10", "--days", "14", "--forecast-years", "3"], "days must be >= 30")

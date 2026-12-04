@@ -93,14 +93,17 @@ rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
   source (--growth unused). N>=1: one request and one line per year y=1..N, the source grown y years
   at --growth, GFS capped at the points kept by year y: weeks=min(W,52y) months=min(M,12y)
   years=min(Y,y); days, immutability and archive unchanged. Not the web UI's projection years:
-  a year-y line equals the UI at projection y with GFS set to its gfs= values. Not yet with a SOBR
-  (--capacity) or --points (exit 2).
+  a year-y line equals the UI at projection y with GFS set to its gfs= values. A SOBR (--capacity)
+  is sized per year like any target: a split sends both its requests each year, and warns once.
   output: year=<y> gfs=<w>w/<m>m/<y>y <usual keys>, one line per year; json [{"year":1,"gfs":...,...},...];
-  --dry-run/--raw lines: year=<y> <json>.
+  --dry-run/--raw lines: year=<y> <json> (year=<y> tier=<t> <json> on a split SOBR).
+  --points: the final year's restore points only, after its line (json: "points" on the final row only);
+  cloud --points sends its /VmAgent request every year, and any year's line can carry points_drift_tb.
   With --copy: each copy caps its own spec's GFS the same way. Per year, in declaration order, one
   target=<name> year=<y> gfs=<w>w/<m>m/<y>y [platform=<p>] <usual keys> line per target, then
   total year=<y> vault_tb (+archive_tb); json [{"year":1,"targets":[{"target":...,"gfs":...,...}],
   "total":{...}},...]; --dry-run/--raw lines: target=<name> year=<y> path=<endpoint> <json>.
+  --points: the final year only, each target's tier lines after its line, then its total, then the legend.
 output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overhead_tb,
             puts_k_mo perf/arch (first month / steady state, thousands of PUTs)
 output vm --repo hardened: repo=hardened local_tb (local storage, not Vault) workspace_tb
@@ -135,7 +138,8 @@ output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutabil
   json {"targets":[...],"total":{...}}; --dry-run/--raw lines: target=<name> path=<endpoint> <json>
   (cloud --points: the primary's /VmAgent points request gets its own line; copies add none).
 --dry-run/--raw on a split SOBR: one line per request, tier=capacity (real window) then
-  tier=performance (local window), after target=<name> with --copy, before path=."""
+  tier=performance (local window), after target=<name> with --copy and year=<y> with
+  --forecast-years, before path=."""
 
 
 class UsageError(Exception):
@@ -229,23 +233,11 @@ def validate_vm(a):
     raise_problems(problems_vm(a) + capacity_flag_problems(a))
 
 
-def forecast_unsupported(a):
-    """What a primary uses that --forecast-years can't size per year yet."""
-    out = []
-    if getattr(a, "repo", None) == "hardened" and getattr(a, "capacity", None):
-        out.append("a SOBR (--repo hardened --capacity)")
-    if a.points and a.cmd != "nas":  # nas rejects --points on its own
-        out.append("--points")
-    return out
-
-
 def forecast_problems(a):
     """--forecast-years rules. sized_targets reports them as the primary's problems."""
     if not 0 <= a.forecast_years <= MAX_FORECAST_YEARS:
         return [f"--forecast-years must be 0-{MAX_FORECAST_YEARS} (0: full retention on today's source)"]
-    if not a.forecast_years:
-        return []
-    return [f"{x} isn't supported with --forecast-years yet" for x in forecast_unsupported(a)]
+    return []
 
 
 class RecordTyped(argparse.Action):
@@ -991,9 +983,10 @@ def year_head(t):
     return {"year": t.year, "gfs": f"{a.weeks}w/{a.months}m/{a.years}y"}
 
 
-def _target_json(a, t):
+def _target_json(a, t, points=True):
+    """A target's JSON figures; points=False leaves out its restore points (an earlier sizing period year)."""
     s = round_figures(t.figures, t.rounding)
-    if a.points:
+    if a.points and points:
         s["points"] = points_lines(t)[:-1]
     return s
 
@@ -1006,16 +999,17 @@ def total_figures(targets):
     return total
 
 
-def target_lines(a, targets, extra=lambda t: {}):
+def target_lines(a, targets, extra=lambda t: {}, points=True):
     """One labelled line per target (with --points, its tier lines), and the legend.
-    extra(t) adds keys after target=, before platform=."""
+    extra(t) adds keys after target=, before platform=; points=False leaves out the
+    restore points (an earlier sizing period year)."""
     lines, legend = [], []
     for t in targets:
         s, th = round_figures(t.figures, t.rounding), target_head(t, extra(t))
         if "platform" in th:
             s.pop("platform", None)  # already in the target prefix
         lines.append(f"{fmt_text(th)} {fmt_text(s)}")
-        if a.points:
+        if a.points and points:
             *tiers, legend = points_lines(t)
             lines += tiers
             legend = [legend]
@@ -1023,20 +1017,23 @@ def target_lines(a, targets, extra=lambda t: {}):
 
 
 def render_year_groups(a, targets):
-    """Copies with --forecast-years: per year, one line per target then that year's total."""
+    """Copies with --forecast-years: per year, one line per target then that year's total.
+    --points shows the final year's restore points only: each target's tier lines after
+    its line, then the total, then the legend, as --copy --points does without years."""
     years = {}
     for t in targets:
         years.setdefault(t.year, []).append(t)
+    final = max(years)
     if a.format == "json":
         def doc(t):  # year is the entry's; each target keeps its own capped GFS
-            return {**target_head(t, {"gfs": year_head(t)["gfs"]}), **_target_json(a, t)}
+            return {**target_head(t, {"gfs": year_head(t)["gfs"]}), **_target_json(a, t, t.year == final)}
         entries = [{"year": y, "targets": [doc(t) for t in ts], "total": total_figures(ts)}
                    for y, ts in years.items()]
         return [json.dumps(entries, separators=(",", ":"))]
     lines = []
     for y, ts in years.items():
-        lines += target_lines(a, ts, year_head)[0]
-        lines.append(f"total year={y} " + fmt_text(total_figures(ts)))
+        year_lines, legend = target_lines(a, ts, year_head, points=y == final)
+        lines += year_lines + [f"total year={y} " + fmt_text(total_figures(ts))] + legend
     return lines
 
 
@@ -1045,12 +1042,14 @@ def render(a, targets, labelled):
     if labelled and targets[0].year:
         return render_year_groups(a, targets)
     if not labelled and targets[0].year:
-        # One row per sizing period year (one primary, no copies or --points yet).
+        # One row per sizing period year; --points shows the final year's restore points only.
+        final = max(t.year for t in targets)
         if a.format == "json":
-            rows = [{**year_head(t), **_target_json(a, t)} for t in targets]
+            rows = [{**year_head(t), **_target_json(a, t, t.year == final)} for t in targets]
             return [json.dumps(rows, separators=(",", ":"))]
-        return [f"{fmt_text(year_head(t))} {fmt_text(round_figures(t.figures, t.rounding))}"
-                for t in targets]
+        lines = [f"{fmt_text(year_head(t))} {fmt_text(round_figures(t.figures, t.rounding))}"
+                 for t in targets]
+        return lines + (points_lines(targets[-1]) if a.points else [])
     if not labelled:
         t = targets[0]
         if a.format == "json":
@@ -1215,9 +1214,9 @@ def main(argv=None):
 
     def warn():
         # Only beside a result: a failed request (exit 3) prints nothing but its error.
-        for t in targets:
-            if t.warning:
-                print(f"warning: {t.name}: {t.warning}", file=sys.stderr)
+        # Once per target, not once per sizing period year.
+        for line in dict.fromkeys(f"warning: {t.name}: {t.warning}" for t in targets if t.warning):
+            print(line, file=sys.stderr)
 
     if a.dry_run:
         warn()

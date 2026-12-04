@@ -114,6 +114,46 @@
     "stderr": ["warning: primary: --immut (30) > --move-days (14): locked backups stay on the hardened repository until their lock expires; local_tb sized with a 30-day window"]
   },
   {
+    "name": "SOBR sizing period: split move window, one row per year and one warning",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "move", "--move-days", "7", "--immut", "14", "--growth", "10", "--forecast-years", "2"],
+    "lines": [
+      "year=1 gfs=5w/12m/1y repo=hardened capacity=move platform=azure local_tb=30.8 workspace_tb=10.9 vault_tb=40.2 immut_overhead_tb=7.0",
+      "year=2 gfs=5w/12m/2y repo=hardened capacity=move platform=azure local_tb=32.7 workspace_tb=10.9 vault_tb=47.7 immut_overhead_tb=7.7"
+    ],
+    "stderr": ["warning: primary: --immut (14) > --move-days (7): locked backups stay on the hardened repository until their lock expires; local_tb sized with a 14-day window"]
+  },
+  {
+    "name": "SOBR sizing period with a backup copy job (per-year total is Vault only)",
+    "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "move", "--move-days", "7", "--immut", "14", "--growth", "10", "--forecast-years", "2", "--copy", "years=7"],
+    "lines": [
+      "target=primary year=1 gfs=5w/12m/1y repo=hardened capacity=move platform=azure local_tb=30.8 workspace_tb=10.9 vault_tb=40.2 immut_overhead_tb=7.0",
+      "target=copy1 year=1 gfs=0w/0m/1y platform=azure vault_tb=28.4",
+      "total year=1 vault_tb=68.6",
+      "target=primary year=2 gfs=5w/12m/2y repo=hardened capacity=move platform=azure local_tb=32.7 workspace_tb=10.9 vault_tb=47.7 immut_overhead_tb=7.7",
+      "target=copy1 year=2 gfs=0w/0m/2y platform=azure vault_tb=34.7",
+      "total year=2 vault_tb=82.4"
+    ],
+    "stderr": ["warning: primary: --immut (14) > --move-days (7): locked backups stay on the hardened repository until their lock expires; local_tb sized with a 14-day window"]
+  },
+  {
+    "name": "VM sizing period with --points: the final year's restore points only",
+    "args": ["vm", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--archive", "--growth", "10", "--forecast-years", "3", "--points"],
+    "lines": [
+      "year=3 gfs=5w/12m/3y vault_tb=31.6 archive_tb=38.4 immut_overhead_tb=2.1",
+      "performance(36pts,29.51TB):",
+      "archive(12pts,38.41TB):"
+    ]
+  },
+  {
+    "name": "Cloud sizing period with --points: a points request per year, the final year's points only",
+    "args": ["cloud", "--platform", "azure", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--growth", "10", "--forecast-years", "3", "--points"],
+    "lines": [
+      "year=3 gfs=5w/12m/3y vault_tb=49.9 platform=azure",
+      "performance(48pts,47.77TB):"
+    ],
+    "forbid": ["points_drift_tb"]
+  },
+  {
     "name": "SOBR with a backup copy job to Vault (total adds the capacity tier, never local_tb)",
     "args": ["vm", "--repo", "hardened", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--capacity", "copy", "--copy", "days=60"],
     "lines": [
