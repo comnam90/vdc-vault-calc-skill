@@ -65,7 +65,9 @@ common: --format text|json  --points (vm, cloud; restore point list)  --raw  --d
 units: all *_tb outputs are TiB (Vault bills in TiB; the API is binary but labels it "TB").
   --tb is TiB by default (VBR reports binary). Add --source-unit tb for decimal TB
   (NAS arrays, vendor or cloud figures); the CLI converts to TiB (/1.0995). change/reduction/growth are %.
-rules (VBR minimums; higher is allowed): immut>=30 (vm+nas); days>=30 and >=immut.
+rules (VBR minimums; higher is allowed): immut>=30 (vm+nas); days>=30 and >=immut, except
+  nas: days>=1 (no Vault retention minimum), and immut may exceed days (unstructured
+  immutability starts when retention marks old versions for deletion, so the lock adds to retention).
   change>=0.1 (vm+cloud: the calculator reads 0 as 1% and scales the result down below 0.1%).
   --archive (Vault Archive): archive-days>=90, archive-immut>=180,
   AND (weeks>=26 OR months>=6 OR years>=1), AND --platform azure (Vault Archive
@@ -548,8 +550,10 @@ def problems_nas(a, key=cli_flag):
         errs.append("--tb must be > 0")
     if a.immut < VAULT_MIN_IMMUT:
         errs.append(f"{key('immut')} must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
-    if a.days < a.immut:
-        errs.append(f"{key('days')} ({a.days}) must be >= {key('immut')} ({a.immut})")
+    # No days >= immut rule: unstructured immutability starts when retention marks
+    # versions for deletion, so the lock adds to retention. Vault sets no retention minimum.
+    if a.days < 1:
+        errs.append(f"{key('days')} must be >= 1")
     if a.points:
         errs.append("--points is only supported for vm")
     return errs

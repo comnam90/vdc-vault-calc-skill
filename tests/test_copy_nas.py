@@ -145,7 +145,13 @@ class TestNasCopyChecking(unittest.TestCase):
 
     def test_nas_rules_per_target(self):
         self.assertRejected("immut=20", contains=["error: copy1: immut must be >= 30"])
-        self.assertRejected("days=40,immut=60", contains=["error: copy1: days (40) must be >= immut (60)"])
+        self.assertRejected("days=0", contains=["error: copy1: days must be >= 1"])
+
+    def test_immut_may_exceed_days(self):
+        rc, _, err, fake = copy_run("days=30,immut=180")
+        self.assertEqual((rc, err), (0, ""))
+        pc = fake.calls[1][1]["primaryCopy"]
+        self.assertEqual((pc["retentionDays"], pc["repo"]["immutabilityDays"]), (30, 180))
 
     def test_reject_and_rule_error_on_one_line(self):
         err = self.assertRejected("archive,immut=20")

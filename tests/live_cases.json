@@ -230,6 +230,21 @@
     ]
   },
   {
+    "name": "NAS immutability longer than retention (the lock starts after retention; reference.md example)",
+    "args": ["nas", "--tb", "50", "--days", "30", "--immut", "180"],
+    "lines": ["vault_tb=94.5 vault_tb_m1=54.0 gfs_tb=0.0"]
+  },
+  {
+    "name": "NAS mirrored case: retention 180, immutability 30 (web UI gives 94.5 too, 2026-12-04; reference.md example)",
+    "args": ["nas", "--tb", "50", "--days", "180", "--immut", "30"],
+    "lines": ["vault_tb=94.5 vault_tb_m1=54.0 gfs_tb=0.0"]
+  },
+  {
+    "name": "NAS retention and immutability both 180 (each day of either adds an increment; reference.md example)",
+    "args": ["nas", "--tb", "50", "--days", "180", "--immut", "180"],
+    "lines": ["vault_tb=128.2 vault_tb_m1=54.0 gfs_tb=0.0"]
+  },
+  {
     "name": "NAS to Vault with 12 monthlies (SKILL.md example)",
     "args": ["nas", "--tb", "50", "--months", "12"],
     "lines": ["vault_tb=74.2 vault_tb_m1=67.5 gfs_tb=13.5"]
