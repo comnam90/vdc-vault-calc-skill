@@ -92,7 +92,7 @@ rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
   source (--growth unused). N>=1: one request and one line per year y=1..N, the source grown y years
   at --growth, GFS capped at the points kept by year y: weeks=min(W,52y) months=min(M,12y)
   years=min(Y,y); days, immutability and archive unchanged. Not the web UI's projection years:
-  the year-N line equals the UI with that GFS. Not yet with --copy, a SOBR (--capacity) or
+  a year-y line equals the UI at projection y with GFS set to its gfs= values. Not yet with --copy, a SOBR (--capacity) or
   --points (exit 2).
   output: year=<y> gfs=<w>w/<m>m/<y>y <usual keys>, one line per year; json [{"year":1,"gfs":...,...},...];
   --dry-run/--raw lines: year=<y> <json>.

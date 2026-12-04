@@ -32,7 +32,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py cloud --platform aws --tb 31.9 --we
 ## Backup copy jobs (`--copy`, vm, nas and cloud)
 Add one `--copy "k=v,..."` per backup copy job target (another region, a long-term copy). The CLI sizes each target as its own run, checks the Vault rules for each, and prints one `target=` line per target plus a `total` line. Report each target, then the total. A `vm --repo hardened` primary works too: its line has no platform, copies are always Vault, and `total` counts Vault only.
 - **Keys:** `days weeks months years immut platform reduction`; vm and cloud also `archive archive-days archive-immut standalone` (`archive`, `standalone` take no value). NAS/Object has no Vault Archive, so `nas` and its copy specs take no archive keys; its GFS points add to Vault storage (`gfs_tb`).
-- **Inherited:** size, change and growth always (nas also type, items-m, sources); `reduction` unless set. Don't pass them in the spec.
+- **Inherited:** size, change, growth and forecast always (nas also type, items-m, sources); `reduction` unless set. Don't pass them in the spec.
 - **Everything else the copy omits takes the CLI default, not the primary's value** (days 30, no GFS, immut 30, azure). Say so if it matters. Archive usually goes on the long-term copy.
 - **`cloud` copies** are VBR jobs, sized and checked like `vm` (VBR block generation, Azure 10, AWS 30). They're the only route to Vault Archive for cloud VMs: `cloud ... --copy "months=12,archive"`. Mention the prerequisites in `${CLAUDE_SKILL_DIR}/reference.md` (Cloud to Vault Archive) when archive matters.
 
