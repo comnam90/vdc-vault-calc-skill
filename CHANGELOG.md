@@ -7,23 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
+### Changed
+
+- **Breaking:** `--forecast-years N` is now the sizing period, not the calculator's projection years. For `vm` (Vault, a hardened repository or a SOBR), `nas` and `cloud`, it prints one line per year *y* = 1..N: `year=<y> gfs=<w>w/<m>m/<y>y <usual keys>`. Each year grows the source for *y* years and caps GFS at the points kept by then (weeks ≤ 52·*y*, months ≤ 12·*y*, years ≤ *y*), so 7 yearlies are no longer all sized against year-1 data. N is 1–10. `--format json` prints an array of rows with `year` and `gfs`, and `--dry-run` and `--raw` label each request `year=<y>`. Without the flag (or with `--forecast-years 0`), output and requests are unchanged. The year-N line matches the web UI's projection years only when the caps don't bite; the reference doc explains how to cross-check.
+- The marketplace now installs the plugin from the `v0.3.0` release tag.
+- The README lists the scenarios the skill sizes, and how to install it from the Claude desktop app.
+- The marketplace listing describes each scenario, and the plugin's own description is short enough not to be cut off in the plugin UI.
+
 ### Added
 
 - Skill guidance for a blocked calculator. When `calculator.veeam.com` can't be reached (exit 3 with `HTTP 403`, or a network error that isn't a timeout), the skill names Claude Code as the workaround, and an org owner's allowed-domain change as the alternative. The README notes the allowed-domain requirement for claude.ai Chat and Cowork.
 - Skill guidance for the sizing period. SKILL.md maps "first year", "a 3-year term" or "grow into years 2 and 3" to `--forecast-years N`. When GFS retention runs past that period and the prompt doesn't say whether the backups are new or existing, the skill asks one question first (new backups, or existing ones with how many years of history for `--migrated-years`). With no sizing period it sizes full retention and says so in the answer's first line. It reports one row per year from each line's `gfs=`, and with `--copy` each year's targets and total.
 - `--migrated-years H` (`vm`, `nas`, `cloud`) counts H years of existing backups brought into Vault at the start of the sizing period. With `--forecast-years N`, every year's GFS cap adds H (weeks ≤ 52·(*y*+H), months ≤ 12·(*y*+H), years ≤ *y*+H), while growth still runs 1..N. Copies inherit it, and setting it in a copy spec exits 2. It needs `--forecast-years` 1–10 and a value ≥ 0, otherwise exit 2. H at or above the GFS retention years sizes full retention every year, which is the calculator's own behaviour and the way to reproduce a web UI figure.
 - `--forecast-years N` works with `--copy` for `vm`, `nas` and `cloud` primaries. Each copy inherits the grown source and caps its own GFS per year by the same rule as the primary. Output is grouped by year: one `target=<name> year=<y> gfs=<w>w/<m>m/<y>y …` line per target in declaration order, then `total year=<y> vault_tb=…` (plus `archive_tb` when any target archives). `--format json` returns one entry per year with its `targets` and `total`, and `--dry-run` and `--raw` label each request `target=<name> year=<y> path=<endpoint>`. Every target is checked for every year before any request. `--copy` output without `--forecast-years` is unchanged.
-
 - `--forecast-years N` works with a SOBR primary (`vm --repo hardened --capacity`), with or without `--copy`: one line per year, capped and grown like any other target. A move window shorter than `--immut` still sends its local and real-window requests each year, and prints its stderr warning once, not once per year. `--dry-run` and `--raw` label those requests `year=<y> tier=<t>`. `total` still counts Vault only.
 - `--points` works with `--forecast-years N`: it prints the final year's restore points only, after the year-N line (with `--copy`, after each year-N target, then `total year=N` and the legend). `--format json` puts `points` on the final year only. `cloud --points` sends its `/VmAgent` request every year, so any year's line can carry `points_drift_tb`.
-
-### Changed
-
-- **Breaking:** `--forecast-years N` is now the sizing period, not the calculator's projection years. For `vm` (Vault, a hardened repository or a SOBR), `nas` and `cloud`, it prints one line per year *y* = 1..N: `year=<y> gfs=<w>w/<m>m/<y>y <usual keys>`. Each year grows the source for *y* years and caps GFS at the points kept by then (weeks ≤ 52·*y*, months ≤ 12·*y*, years ≤ *y*), so 7 yearlies are no longer all sized against year-1 data. N is 1–10. `--format json` prints an array of rows with `year` and `gfs`, and `--dry-run` and `--raw` label each request `year=<y>`. Without the flag (or with `--forecast-years 0`), output and requests are unchanged. The year-N line matches the web UI's projection years only when the caps don't bite; the reference doc explains how to cross-check.
-
-- The marketplace now installs the plugin from the `v0.3.0` release tag.
-- The README lists the scenarios the skill sizes, and how to install it from the Claude desktop app.
-- The marketplace listing describes each scenario, and the plugin's own description is short enough not to be cut off in the plugin UI.
 
 ### Fixed
 
@@ -132,7 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guidance for sizing backup copy jobs as separate runs.
 - Plugin and marketplace manifests, so the repository installs as a Claude Code plugin.
 
-[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.1.1...v0.2.0
