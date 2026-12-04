@@ -1,0 +1,3 @@
+target=primary platform=azure vault_tb=60.8 vault_tb_m1=54.0 gfs_tb=0.0 puts_mo=910/2504
+target=copy1 platform=azure vault_tb=60.8 vault_tb_m1=54.0 gfs_tb=0.0 puts_mo=910/2504
+total vault_tb=121.5

@@ -196,6 +196,30 @@
     ]
   },
   {
+    "name": "VM sizing period with a backup copy job: each copy caps its own GFS per year (reference.md example)",
+    "args": ["vm", "--tb", "20", "--weeks", "5", "--forecast-years", "2", "--growth", "10", "--copy", "months=24,years=7,archive"],
+    "lines": [
+      "target=primary year=1 gfs=5w/0m/0y platform=azure vault_tb=15.8 archive_tb=0.0",
+      "target=copy1 year=1 gfs=0w/12m/1y platform=azure vault_tb=16.4 archive_tb=16.0",
+      "total year=1 vault_tb=32.2 archive_tb=16.0",
+      "target=primary year=2 gfs=5w/0m/0y platform=azure vault_tb=17.4 archive_tb=0.0",
+      "target=copy1 year=2 gfs=0w/24m/2y platform=azure vault_tb=18.0 archive_tb=24.8",
+      "total year=2 vault_tb=35.5 archive_tb=24.8"
+    ]
+  },
+  {
+    "name": "VB for Azure sizing period with a VBR backup copy job (copy on the VM engine)",
+    "args": ["cloud", "--platform", "azure", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--growth", "10", "--forecast-years", "2", "--copy", "months=12,years=3,archive"],
+    "lines": [
+      "target=primary year=1 gfs=5w/12m/1y platform=azure vault_tb=34.9",
+      "target=copy1 year=1 gfs=0w/12m/1y platform=azure vault_tb=26.1 archive_tb=25.4",
+      "total year=1 vault_tb=61.1 archive_tb=25.4",
+      "target=primary year=2 gfs=5w/12m/2y platform=azure vault_tb=41.9",
+      "target=copy1 year=2 gfs=0w/12m/2y platform=azure vault_tb=28.8 archive_tb=31.5",
+      "total year=2 vault_tb=70.6 archive_tb=31.5"
+    ]
+  },
+  {
     "name": "VB for Azure sizing period shorter than the yearlies (cloud)",
     "args": ["cloud", "--platform", "azure", "--tb", "31.9", "--weeks", "5", "--months", "12", "--years", "3", "--growth", "10", "--forecast-years", "2"],
     "lines": ["year=1 gfs=5w/12m/1y vault_tb=34.9 platform=azure", "year=2 gfs=5w/12m/2y vault_tb=41.9 platform=azure"]

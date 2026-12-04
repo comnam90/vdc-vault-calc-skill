@@ -1,4 +1,4 @@
-"""--forecast-years N: the sizing period, one row per year (single primary, no copies).
+"""--forecast-years N: the sizing period, one row per year (single primary; copies: test_forecast_copy.py).
 
 Each year y = 1..N sends one request with the source grown for y years and GFS
 capped at weeks = min(W, 52y), months = min(M, 12y), years = min(Y, y). The
@@ -156,11 +156,6 @@ class TestForecastRules(unittest.TestCase):
     def test_ten_is_allowed(self):
         rc, out, _, fake = run_cli(["vm", "--tb", "10", "--forecast-years", "10"])
         self.assertEqual((rc, len(fake.calls), len(out.splitlines())), (0, 10, 10))
-
-    def test_copy_not_supported_yet(self):
-        err = self.rejected(["vm", "--tb", "10", "--forecast-years", "2", "--copy", "days=60"],
-                            "--copy isn't supported with --forecast-years yet")
-        self.assertEqual(err, "error: primary: --copy isn't supported with --forecast-years yet\n")
 
     def test_sobr_not_supported_yet(self):
         self.rejected(["vm", "--repo", "hardened", "--tb", "10", "--capacity", "move", "--forecast-years", "2"],
