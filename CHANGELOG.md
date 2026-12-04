@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README lists the scenarios the skill sizes, and how to install it from the Claude desktop app.
 - The marketplace listing describes each scenario, and the plugin's own description is short enough not to be cut off in the plugin UI.
 
+### Fixed
+
+- `nas` (primary and `--copy` specs) accepts `--immut` longer than `--days`, and `--days` from 1 (Vault sets no retention minimum). For unstructured data VBR starts the immutability countdown when retention marks old versions for deletion, so the lock adds to retention. Before, 30 days of retention with 180 days of immutability had to be sized as 180 days of retention, which overstated Vault (50 TiB: 128.2 instead of 94.5 TiB). `--immut` ≥ 30 still applies, and the `vm`, `cloud`, hardened and SOBR rules are unchanged. The web UI's NAS/Object tab still rejects immutability longer than retention, which reference.md notes.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

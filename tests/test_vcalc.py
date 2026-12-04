@@ -72,6 +72,23 @@ class TestVmValidation(unittest.TestCase):
     def test_nas_min_immut(self):
         self.check(["--immut", "7"], "Vault minimum", cmd=("nas", "--tb", "10"))
 
+    def test_nas_immut_may_exceed_days(self):
+        # Unstructured immutability starts when retention marks versions for deletion,
+        # so the lock adds to retention instead of needing to fit inside it.
+        pc = sent(["nas", "--tb", "50", "--days", "30", "--immut", "180"])["primaryCopy"]
+        self.assertEqual((pc["retentionDays"], pc["repo"]["immutabilityDays"]), (30, 180))
+
+    def test_nas_has_no_retention_minimum(self):
+        # Vault's 30-day minimum is on immutability only; NAS retention may be shorter.
+        self.accepted(["nas", "--tb", "10", "--days", "7", "--immut", "30"])
+
+    def test_nas_days_must_be_positive(self):
+        for days in ("0", "-5"):
+            self.check(["--days", days], "--days must be >= 1", cmd=("nas", "--tb", "10"))
+
+    def test_vm_days_must_cover_immut(self):
+        self.check(["--days", "30", "--immut", "180"], "--days (30) must be >= --immut (180)")
+
     def test_long_immut_allowed(self):
         self.accepted(["vm", "--tb", "10", "--days", "400", "--immut", "365"])
 
