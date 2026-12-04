@@ -38,19 +38,21 @@ import vcalc  # noqa: E402
 
 def requests_for(cli_args, overrides=None, tier=None):
     """[(label, path, payload)] that vcalc would send for cli_args, with overrides applied.
-    label is "target=<name>", plus " tier=<tier>" on a target that sends one request per
+    label is "target=<name>", plus " year=<y>" per sizing period year (--forecast-years)
+    and " tier=<tier>" on a target that sends one request per
     tier (a split SOBR); tier keeps only that tier's requests."""
     a = vcalc.parser().parse_args(cli_args)
     if getattr(a, "source_unit", "tib") == "tb":
         a.tb = round(a.tb / vcalc.TB_PER_TIB, 4)
-    targets = vcalc.add_copies(a, vcalc.TARGETS[a.cmd](a))
+    targets = vcalc.sized_targets(a)
     reqs = [r for t in targets for r in t.requests]
     if tier is not None:
         tiers = sorted({r.tier for r in reqs if r.tier})
         reqs = [r for r in reqs if r.tier == tier]
         if not reqs:
             raise KeyError(f"no request with tier {tier} (tiers: {', '.join(tiers) or 'none'})")
-    out = [(f"target={r.name}" + (f" tier={r.tier}" if r.tier else ""), r.path, r.build(r.args, r.block_gen))
+    out = [(f"target={r.name}" + (f" year={r.year}" if r.year else "") + (f" tier={r.tier}" if r.tier else ""),
+            r.path, r.build(r.args, r.block_gen))
            for r in reqs]
     for key, value in (overrides or {}).items():
         # a key is set on every request that has it (cloud --points mixes two engines)

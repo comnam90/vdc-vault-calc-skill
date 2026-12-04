@@ -115,7 +115,7 @@ class TestCopyInheritance(unittest.TestCase):
         return [p for _, p in fake.calls]
 
     def test_source_data_and_reduction_inherited(self):
-        src = ["--change", "2", "--reduction", "40", "--growth", "10", "--forecast-years", "3"]
+        src = ["--change", "2", "--reduction", "40", "--growth", "10"]
         primary, copy = self.payloads("days=60", extra=src)
         for k in ("sourceTB", "ChangeRate", "Reduction", "GrowthRatePercent", "GrowthRateScopeYears"):
             self.assertEqual(copy[k], primary[k], k)

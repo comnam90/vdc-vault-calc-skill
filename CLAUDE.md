@@ -38,6 +38,8 @@ claude --plugin-dir plugin                     # try the plugin locally
 
 Every command runs as a list of **targets**. The primary target comes from `TARGETS[cmd]`, and each `--copy` adds one more. `main()` checks every target, sends every request, and only then renders. A backup copy job is an independent run of its own target, configured per source workload by the `COPY_*` tables in `vcalc.py`.
 
+`--forecast-years N` sizes the primary once per year: `sized_targets` builds one target per year *y* from `year_args` (source grown *y* years, GFS capped), tagged `Target.year`, and each line and request label opens with `year=`.
+
 A target can send more than one request: `add_request` attaches extra ones (`cloud --points`, and a SOBR whose `--move-days` is below `--immut`). Each request supplies its own restore-point tiers and figures. `--dry-run` and `--raw` print one line per request, labelled `tier=` on a split, and `tools/probe.py --tier` picks one of them.
 
 | Workload | Endpoint | Block generation (Azure / AWS) |

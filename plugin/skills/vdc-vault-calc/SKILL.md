@@ -6,7 +6,7 @@ allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py *) Bash(py -3 $
 
 # VDC Vault calculator
 
-This skill runs the official Veeam calculator; it does not give general sizing or architecture advice. Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py` (Python 3, stdlib only). If `python3` is not found or opens the Microsoft Store (common on Windows), use `py -3` instead, then `python`, wherever this file says `python3`; if none runs Python 3, tell the user the skill needs Python 3 installed. It calls the public calculator API (https://calculator.veeam.com/vse/api) and prints **one line** (one per target with `--copy`). Do not call the API directly or use `--raw` unless debugging; raw responses are ~8 KB.
+This skill runs the official Veeam calculator; it does not give general sizing or architecture advice. Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py` (Python 3, stdlib only). If `python3` is not found or opens the Microsoft Store (common on Windows), use `py -3` instead, then `python`, wherever this file says `python3`; if none runs Python 3, tell the user the skill needs Python 3 installed. It calls the public calculator API (https://calculator.veeam.com/vse/api) and prints **one line** (one per target with `--copy`, one per year with `--forecast-years`). Do not call the API directly or use `--raw` unless debugging; raw responses are ~8 KB.
 
 ## Pick the command
 - VMs, physical/agent backups → `vm`
@@ -22,7 +22,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py cloud --platform aws --tb 31.9 --we
 ```
 
 ## Key flags (defaults = web UI Vault tab)
-`--tb` source size, TiB (required; `--source-unit tb` if decimal) · vm `--repo vault|hardened` · `--change` daily % (vm 1, nas 0.5) · `--reduction` compress % (vm 50, nas 10) · `--days 30` · `--weeks/--months/--years` GFS · `--immut 30` (hardened 7) · `--platform azure|aws` · `--growth` % per year + `--forecast-years` · vm only: `--archive`, `--archive-days 90`, `--archive-immut 180`, `--standalone` · vm `--repo hardened` only: `--capacity copy|move|both`, `--move-days 14`, `--capacity-immut 30` · `--copy` (below). Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py schema` for every flag, default and rule, only if these aren't enough.
+`--tb` source size, TiB (required; `--source-unit tb` if decimal) · vm `--repo vault|hardened` · `--change` daily % (vm 1, nas 0.5) · `--reduction` compress % (vm 50, nas 10) · `--days 30` · `--weeks/--months/--years` GFS · `--immut 30` (hardened 7) · `--platform azure|aws` · `--growth` % per year + `--forecast-years N` (sizing period: one `year=<y> gfs=<w>w/<m>m/<y>y` line per year, GFS capped at the points kept by then; not yet with `--copy`, `--capacity` or `--points`) · vm only: `--archive`, `--archive-days 90`, `--archive-immut 180`, `--standalone` · vm `--repo hardened` only: `--capacity copy|move|both`, `--move-days 14`, `--capacity-immut 30` · `--copy` (below). Run `python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py schema` for every flag, default and rule, only if these aren't enough.
 
 ## Rules (VBR minimums, enforced before calling; higher is allowed; exit 2 = fix the inputs)
 - Vault (every Vault target; the local hardened repository has its own rules, above): `--immut` ≥ 30 days; `--days` ≥ 30 and ≥ `--immut`; vm and cloud `--change` ≥ 0.1. Platform only changes block generation (Azure 10 days, AWS 30); AWS usually sizes slightly larger. If the user doesn't specify a value, use the defaults and say which ones you assumed.
@@ -32,7 +32,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/vcalc.py cloud --platform aws --tb 31.9 --we
 ## Backup copy jobs (`--copy`, vm, nas and cloud)
 Add one `--copy "k=v,..."` per backup copy job target (another region, a long-term copy). The CLI sizes each target as its own run, checks the Vault rules for each, and prints one `target=` line per target plus a `total` line. Report each target, then the total. A `vm --repo hardened` primary works too: its line has no platform, copies are always Vault, and `total` counts Vault only.
 - **Keys:** `days weeks months years immut platform reduction`; vm and cloud also `archive archive-days archive-immut standalone` (`archive`, `standalone` take no value). NAS/Object has no Vault Archive, so `nas` and its copy specs take no archive keys; its GFS points add to Vault storage (`gfs_tb`).
-- **Inherited:** size, change, growth and forecast always (nas also type, items-m, sources); `reduction` unless set. Don't pass them in the spec.
+- **Inherited:** size, change and growth always (nas also type, items-m, sources); `reduction` unless set. Don't pass them in the spec.
 - **Everything else the copy omits takes the CLI default, not the primary's value** (days 30, no GFS, immut 30, azure). Say so if it matters. Archive usually goes on the long-term copy.
 - **`cloud` copies** are VBR jobs, sized and checked like `vm` (VBR block generation, Azure 10, AWS 30). They're the only route to Vault Archive for cloud VMs: `cloud ... --copy "months=12,archive"`. Mention the prerequisites in `${CLAUDE_SKILL_DIR}/reference.md` (Cloud to Vault Archive) when archive matters.
 

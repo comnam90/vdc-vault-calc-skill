@@ -98,10 +98,10 @@ class TestCloudCopyEngine(unittest.TestCase):
             self.assertEqual((c["useVDV"], c["ObjectStorage"], c["isCapTierVDCV"]), (True, True, True))
 
     def test_source_data_and_compression_inherited(self):
-        src = ["--change", "2", "--reduction", "40", "--growth", "10", "--forecast-years", "3"]
+        src = ["--change", "2", "--reduction", "40", "--growth", "10"]
         (_, primary), (_, copy) = self.payloads("", extra=src)
         self.assertEqual((copy["sourceTB"], copy["ChangeRate"], copy["Reduction"]), (31.9, 2, 40))
-        self.assertEqual((copy["GrowthRatePercent"], copy["GrowthRateScopeYears"]), (10, 3))
+        self.assertEqual((copy["GrowthRatePercent"], copy["GrowthRateScopeYears"]), (10, 0))
         self.assertEqual(primary["CompressionPercent"], 40)
 
     def test_reduction_set_in_spec(self):

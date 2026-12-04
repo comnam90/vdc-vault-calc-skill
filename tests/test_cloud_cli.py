@@ -53,7 +53,7 @@ class TestCloudPayload(unittest.TestCase):
     def test_flags_map_to_fields(self):
         _, out, _, _ = cloud("--change", "0.5", "--reduction", "0", "--days", "60", "--growth", "10",
                              "--forecast-years", "3", "--dry-run")
-        p = json.loads(out)
+        p = json.loads(out.splitlines()[-1].split(" ", 1)[1])  # year=3
         self.assertEqual((p["VmChangeRatePercent"], p["CompressionPercent"]), (0.5, 0))
         self.assertEqual((p["VmObjectRetention"]["Days"], p["VmImmutabilityDays"]), (60, 60))
         self.assertEqual((p["GrowthRatePercent"], p["GrowthRateScopeYears"]), (10, 3))
@@ -156,14 +156,14 @@ class TestCloudPoints(unittest.TestCase):
 
     def test_second_request_same_policy(self):
         _, _, _, fake = cloud("--points", "--change", "2", "--reduction", "40", "--days", "30",
-                              "--immut", "90", "--growth", "10", "--forecast-years", "3",
+                              "--immut", "90", "--growth", "10",
                               platform="aws")
         vm = fake.calls[1][1]
         self.assertEqual((vm["sourceTB"], vm["ChangeRate"], vm["Reduction"]), (31.9, 2, 40))
         self.assertEqual((vm["days"], vm["Weeklies"], vm["Monthlies"], vm["Yearlies"]), (30, 5, 12, 3))
         # cloud allows immutability beyond retention; the VM engine handles it the same way
         self.assertEqual((vm["immutablePerfDays"], vm["immutableCapDays"]), (90, 90))
-        self.assertEqual((vm["GrowthRatePercent"], vm["GrowthRateScopeYears"]), (10, 3))
+        self.assertEqual(vm["GrowthRatePercent"], 10)
 
     def test_points_match_vm_points_format(self):
         for platform in ("azure", "aws"):

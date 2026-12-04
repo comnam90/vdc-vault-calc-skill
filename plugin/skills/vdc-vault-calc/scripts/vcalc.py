@@ -42,6 +42,11 @@ DEFAULT_MOVE_DAYS = 14
 # /VmAgent and /PublicCloud read daily change 0 as 1%, and below this they scale
 # the whole result down (vm and cloud only; /Unstructured doesn't)
 MIN_CHANGE = 0.1         # daily change, %
+# --forecast-years is the sizing period (docs/adr/0001): one row per year, up to this
+# many. Each year caps GFS at the points kept by then (per year: 52 weeklies, 12
+# monthlies, 1 yearly).
+MAX_FORECAST_YEARS = 10
+WEEKS_PER_YEAR, MONTHS_PER_YEAR = 52, 12
 
 SCHEMA = """vcalc.py vm   --tb N [--repo vault|hardened] [--change 1] [--reduction 50] [--days 30] [--weeks 0]
               [--months 0] [--years 0] [--immut 30 (hardened: 7)] [--platform azure|aws]
@@ -83,6 +88,14 @@ rules (nas): no archive tier in Vault NAS; GFS weeks/months/years add to Vault s
 rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
   No --archive: use a VBR copy job.
   Block generation is the appliance's, applied by the calculator: azure=10d, aws=25d.
+--forecast-years N (vm, nas, cloud): the sizing period, 0-10. 0 (default): full retention on today's
+  source (--growth unused). N>=1: one request and one line per year y=1..N, the source grown y years
+  at --growth, GFS capped at the points kept by year y: weeks=min(W,52y) months=min(M,12y)
+  years=min(Y,y); days, immutability and archive unchanged. Not the web UI's projection years:
+  the year-N line equals the UI with that GFS. Not yet with --copy, a SOBR (--capacity) or
+  --points (exit 2).
+  output: year=<y> gfs=<w>w/<m>m/<y>y <usual keys>, one line per year; json [{"year":1,"gfs":...,...},...];
+  --dry-run/--raw lines: year=<y> <json>.
 output vm:  vault_tb (Storage required), archive_tb (Vault Archive), immut_overhead_tb,
             puts_k_mo perf/arch (first month / steady state, thousands of PUTs)
 output vm --repo hardened: repo=hardened local_tb (local storage, not Vault) workspace_tb
@@ -106,7 +119,7 @@ output cloud: vault_tb (VB for Azure/AWS calculator object tier, incl. immutabil
   and immut default 30. Keys: days weeks months years immut platform reduction; vm and cloud
   also archive archive-days archive-immut standalone
   (archive/standalone take no value; nas has no Vault Archive, so archive keys exit 2).
-  Inherited from the source: tb (after --source-unit), change, growth, forecast-years (nas also
+  Inherited from the source: tb (after --source-unit), change, growth, forecast-years (0 for now; nas also
   type, items-m, sources), and reduction unless set. Omitted keys use CLI defaults, NOT the
   primary's (days 30, no GFS, immut 30, platform azure, archive off, 90/180). Source-data or
   unknown keys: exit 2.
@@ -208,7 +221,26 @@ def archive_problems(a, tier, key=cli_flag):
 
 
 def validate_vm(a):
-    raise_problems(problems_vm(a) + capacity_flag_problems(a))
+    raise_problems(problems_vm(a) + capacity_flag_problems(a) + forecast_problems(a))
+
+
+def forecast_unsupported(a):
+    """What a primary uses that --forecast-years can't size per year yet."""
+    out = ["--copy"] if getattr(a, "copy", None) else []
+    if getattr(a, "repo", None) == "hardened" and getattr(a, "capacity", None):
+        out.append("a SOBR (--repo hardened --capacity)")
+    if a.points and a.cmd != "nas":  # nas rejects --points on its own
+        out.append("--points")
+    return out
+
+
+def forecast_problems(a):
+    """--forecast-years rules, checked by every primary's validate."""
+    if not 0 <= a.forecast_years <= MAX_FORECAST_YEARS:
+        return [f"--forecast-years must be 0-{MAX_FORECAST_YEARS} (0: full retention on today's source)"]
+    if not a.forecast_years:
+        return []
+    return [f"{x} isn't supported with --forecast-years yet" for x in forecast_unsupported(a)]
 
 
 class RecordTyped(argparse.Action):
@@ -382,7 +414,7 @@ def problems_hardened(a):
     if archive:
         errs.append(f"{', '.join(archive)}: Vault Archive needs a Vault tier in front of it, "
                     "and a hardened repository on its own has none (add --capacity)")
-    return errs + capacity_flag_problems(a)
+    return errs + capacity_flag_problems(a) + forecast_problems(a)
 
 
 def validate_hardened(a):
@@ -432,7 +464,7 @@ def problems_sobr(a):
 
 
 def validate_sobr(a):
-    raise_problems(problems_sobr(a))
+    raise_problems(problems_sobr(a) + forecast_problems(a))
 
 
 def build_sobr(a, block_gen):
@@ -515,7 +547,7 @@ def problems_nas(a, key=cli_flag):
 
 
 def validate_nas(a):
-    raise_problems(problems_nas(a))
+    raise_problems(problems_nas(a) + forecast_problems(a))
 
 
 def build_nas(a, block_gen=None):
@@ -587,6 +619,7 @@ class Target:
     point_tiers: tuple = None  # the tiers whose restore points this request supplies (None: all)
     merge: object = None  # an extra request's fn(target, request), run once every request has figures
     warning: str = None  # printed to stderr beside the target's result (not on exit 2 or 3)
+    year: int = None     # the sizing period year this request sizes (--forecast-years), else None
     payload: dict = None
     body: dict = None
     figures: dict = None
@@ -669,7 +702,7 @@ def validate_cloud(a):
     if a.archive:
         errs.append('cloud has no Vault Archive; the only route is a VBR backup copy job: '
                     'use --copy "...,archive"')
-    raise_problems(errs)
+    raise_problems(errs + forecast_problems(a))
 
 
 def build_cloud(a, block_gen=None):
@@ -868,6 +901,32 @@ def add_copies(a, targets):
     return targets
 
 
+def year_args(a, y):
+    """a for sizing period year y: the source grown for y years, and GFS capped at the
+    points kept by the end of year y. Daily retention, immutability and archive stay."""
+    ya = argparse.Namespace(**vars(a))
+    ya.forecast_years = y
+    ya.weeks = min(a.weeks, WEEKS_PER_YEAR * y)
+    ya.months = min(a.months, MONTHS_PER_YEAR * y)
+    ya.years = min(a.years, y)
+    return ya
+
+
+def sized_targets(a):
+    """Every target the command sizes. With --forecast-years N (1-N), the primary is
+    sized once per year y = 1..N, in year order. Otherwise (including a forecast the
+    primary's validate rejects) the targets are the primary and its copies."""
+    if not (1 <= a.forecast_years <= MAX_FORECAST_YEARS) or forecast_unsupported(a):
+        return add_copies(a, TARGETS[a.cmd](a))
+    targets = []
+    for y in range(1, a.forecast_years + 1):
+        for t in TARGETS[a.cmd](year_args(a, y)):
+            for r in t.requests:
+                r.year = y
+            targets.append(t)
+    return targets
+
+
 def check(targets, labelled):
     """Check every target before any request; raise one UsageError listing all problems.
 
@@ -907,6 +966,12 @@ def target_head(t):
     return head
 
 
+def year_head(t):
+    """The keys that open a sizing period row: its year, then the GFS retention sized."""
+    a = t.args
+    return {"year": t.year, "gfs": f"{a.weeks}w/{a.months}m/{a.years}y"}
+
+
 def _target_json(a, t):
     s = round_figures(t.figures, t.rounding)
     if a.points:
@@ -916,6 +981,13 @@ def _target_json(a, t):
 
 def render(a, targets, labelled):
     """Format the finished targets as output lines (the only stage that rounds)."""
+    if not labelled and targets[0].year:
+        # One row per sizing period year (one primary, no copies or --points yet).
+        if a.format == "json":
+            rows = [{**year_head(t), **_target_json(a, t)} for t in targets]
+            return [json.dumps(rows, separators=(",", ":"))]
+        return [f"{fmt_text(year_head(t))} {fmt_text(round_figures(t.figures, t.rounding))}"
+                for t in targets]
     if not labelled:
         t = targets[0]
         if a.format == "json":
@@ -1071,7 +1143,7 @@ def main(argv=None):
     # With --copy every target is labelled in errors and output; without it,
     # output is exactly as it was before copies existed.
     labelled = bool(getattr(a, "copy", None))
-    targets = add_copies(a, TARGETS[a.cmd](a))
+    targets = sized_targets(a)
     try:
         check(targets, labelled)
     except UsageError as e:
@@ -1083,8 +1155,10 @@ def main(argv=None):
         r.payload = r.build(r.args, r.block_gen)
 
     def label(r):
-        """target= and path= with --copy; tier= on a target that sends one request per tier."""
+        """target= and path= with --copy; year= per sizing period year; tier= on a target
+        that sends one request per tier."""
         parts = [f"target={r.name}"] if labelled else []
+        parts += [f"year={r.year}"] if r.year else []
         parts += [f"tier={r.tier}"] if r.tier else []
         parts += [f"path={r.path}"] if labelled else []
         return " ".join(parts) + " " if parts else ""
