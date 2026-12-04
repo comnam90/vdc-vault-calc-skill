@@ -42,9 +42,10 @@ DEFAULT_MOVE_DAYS = 14
 # /VmAgent and /PublicCloud read daily change 0 as 1%, and below this they scale
 # the whole result down (vm and cloud only; /Unstructured doesn't)
 MIN_CHANGE = 0.1         # daily change, %
-# --forecast-years is the sizing period (docs/adr/0001): one row per year, up to this
-# many. Each year caps GFS at the points kept by then (per year: 52 weeklies, 12
-# monthlies, 1 yearly).
+# --forecast-years is the sizing period (docs/adr/0001): one row per year. The limit
+# is the CLI's own scope (issue #54: a sizing period of 1-10 years), not a VBR rule.
+# Each year caps GFS at the points kept by then (per year: 52 weeklies, 12 monthlies,
+# 1 yearly).
 MAX_FORECAST_YEARS = 10
 WEEKS_PER_YEAR, MONTHS_PER_YEAR = 52, 12
 
@@ -221,7 +222,7 @@ def archive_problems(a, tier, key=cli_flag):
 
 
 def validate_vm(a):
-    raise_problems(problems_vm(a) + capacity_flag_problems(a) + forecast_problems(a))
+    raise_problems(problems_vm(a) + capacity_flag_problems(a))
 
 
 def forecast_unsupported(a):
@@ -235,7 +236,7 @@ def forecast_unsupported(a):
 
 
 def forecast_problems(a):
-    """--forecast-years rules, checked by every primary's validate."""
+    """--forecast-years rules. sized_targets reports them as the primary's problems."""
     if not 0 <= a.forecast_years <= MAX_FORECAST_YEARS:
         return [f"--forecast-years must be 0-{MAX_FORECAST_YEARS} (0: full retention on today's source)"]
     if not a.forecast_years:
@@ -414,7 +415,7 @@ def problems_hardened(a):
     if archive:
         errs.append(f"{', '.join(archive)}: Vault Archive needs a Vault tier in front of it, "
                     "and a hardened repository on its own has none (add --capacity)")
-    return errs + capacity_flag_problems(a) + forecast_problems(a)
+    return errs + capacity_flag_problems(a)
 
 
 def validate_hardened(a):
@@ -464,7 +465,7 @@ def problems_sobr(a):
 
 
 def validate_sobr(a):
-    raise_problems(problems_sobr(a) + forecast_problems(a))
+    raise_problems(problems_sobr(a))
 
 
 def build_sobr(a, block_gen):
@@ -547,7 +548,7 @@ def problems_nas(a, key=cli_flag):
 
 
 def validate_nas(a):
-    raise_problems(problems_nas(a) + forecast_problems(a))
+    raise_problems(problems_nas(a))
 
 
 def build_nas(a, block_gen=None):
@@ -601,8 +602,7 @@ class Target:
 
     args holds the target's own settings (the CLI args for the primary, the
     resolved copy spec for a copy). The pipeline fills payload, body and figures
-    (unrounded) in turn; rounding happens only when output is rendered. error is
-    a copy spec problem found before checking.
+    (unrounded) in turn; rounding happens only when output is rendered.
     """
     name: str
     path: str
@@ -612,7 +612,7 @@ class Target:
     rounding: dict
     block_gen: int
     args: object = None
-    error: str = None
+    error: str = None  # a problem found before checking (a copy spec's, or the primary's --forecast-years)
     local: bool = False  # a local repository primary: its line opens with no platform=
     extra_requests: list = None  # more requests that size this target (add_request)
     tier: str = None     # labels this request on --dry-run/--raw when a target sends several
@@ -702,7 +702,7 @@ def validate_cloud(a):
     if a.archive:
         errs.append('cloud has no Vault Archive; the only route is a VBR backup copy job: '
                     'use --copy "...,archive"')
-    raise_problems(errs + forecast_problems(a))
+    raise_problems(errs)
 
 
 def build_cloud(a, block_gen=None):
@@ -914,10 +914,13 @@ def year_args(a, y):
 
 def sized_targets(a):
     """Every target the command sizes. With --forecast-years N (1-N), the primary is
-    sized once per year y = 1..N, in year order. Otherwise (including a forecast the
-    primary's validate rejects) the targets are the primary and its copies."""
-    if not (1 <= a.forecast_years <= MAX_FORECAST_YEARS) or forecast_unsupported(a):
-        return add_copies(a, TARGETS[a.cmd](a))
+    sized once per year y = 1..N, in year order. Otherwise the targets are the primary
+    and its copies, and a rejected forecast is the primary's problem (exit 2 in check)."""
+    problems = forecast_problems(a)
+    if problems or not a.forecast_years:
+        targets = add_copies(a, TARGETS[a.cmd](a))
+        targets[0].error = "; ".join(problems) or None
+        return targets
     targets = []
     for y in range(1, a.forecast_years + 1):
         for t in TARGETS[a.cmd](year_args(a, y)):
@@ -925,6 +928,11 @@ def sized_targets(a):
                 r.year = y
             targets.append(t)
     return targets
+
+
+def request_tags(r):
+    """year= per sizing period year, then tier= on a target that sends one request per tier."""
+    return ([f"year={r.year}"] if r.year else []) + ([f"tier={r.tier}"] if r.tier else [])
 
 
 def check(targets, labelled):
@@ -1158,8 +1166,7 @@ def main(argv=None):
         """target= and path= with --copy; year= per sizing period year; tier= on a target
         that sends one request per tier."""
         parts = [f"target={r.name}"] if labelled else []
-        parts += [f"year={r.year}"] if r.year else []
-        parts += [f"tier={r.tier}"] if r.tier else []
+        parts += request_tags(r)
         parts += [f"path={r.path}"] if labelled else []
         return " ".join(parts) + " " if parts else ""
 

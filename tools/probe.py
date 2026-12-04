@@ -51,8 +51,7 @@ def requests_for(cli_args, overrides=None, tier=None):
         reqs = [r for r in reqs if r.tier == tier]
         if not reqs:
             raise KeyError(f"no request with tier {tier} (tiers: {', '.join(tiers) or 'none'})")
-    out = [(f"target={r.name}" + (f" year={r.year}" if r.year else "") + (f" tier={r.tier}" if r.tier else ""),
-            r.path, r.build(r.args, r.block_gen))
+    out = [(" ".join([f"target={r.name}", *vcalc.request_tags(r)]), r.path, r.build(r.args, r.block_gen))
            for r in reqs]
     for key, value in (overrides or {}).items():
         # a key is set on every request that has it (cloud --points mixes two engines)
