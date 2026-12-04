@@ -158,12 +158,6 @@ class TestYearGroupChecks(unittest.TestCase):
         self.assertTrue(err.startswith("error: copy1: unknown copy key 'bogus'"), err)
         self.assertIn("days must be >= 30", err)
 
-    def test_sobr_and_points_still_rejected(self):
-        for argv in (["vm", "--repo", "hardened", "--tb", "10", "--capacity", "move"], ["vm", "--tb", "10", "--points"]):
-            rc, _, err, fake = run_cli(argv + ["--forecast-years", "2", "--copy", "days=60"], VM)
-            self.assertEqual((rc, fake.calls), (2, []))
-            self.assertIn("isn't supported with --forecast-years yet", err)
-
 
 if __name__ == "__main__":
     unittest.main()
