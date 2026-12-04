@@ -22,4 +22,8 @@
 
 **Target policy**: What each target sets for itself: retention (days and GFS), immutability, platform, archive settings, and compression. A backup copy job takes compression from its source unless it sets it explicitly. Its other target-policy settings are its own.
 
+**Migrated history**: Years of existing backups brought into Vault at the start of the sizing period. It's set once for the whole sizing, and its GFS restore points count as already kept on every target.
+
+**Sizing period**: The span of time a sizing result covers, such as the first year or a three-year term. It's separate from retention: GFS retention can be longer than the sizing period, and then only the restore points kept by the end of the period are sized. With no sizing period given, a sizing covers full retention.
+
 **Vault rules**: The minimums VBR enforces for Vault and Vault Archive targets: immutability, archive move period, and the GFS points needed for archiving. The CLI checks them before it calls the calculator.
