@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The marketplace now installs the plugin from the `v0.4.0` release tag.
+
 ## [0.4.0] - 2026-12-04
 
 ### Changed
