@@ -14,6 +14,24 @@
     ]
   },
   {
+    "name": "VM sizing period with 2 years of migrated history: yearlies capped at y+2 (reference.md example)",
+    "args": ["vm", "--tb", "100", "--days", "35", "--weeks", "5", "--months", "12", "--years", "7", "--growth", "10", "--forecast-years", "3", "--archive", "--migrated-years", "2"],
+    "lines": [
+      "year=1 gfs=5w/12m/3y vault_tb=81.9 archive_tb=99.6 immut_overhead_tb=5.5",
+      "year=2 gfs=5w/12m/4y vault_tb=90.1 archive_tb=120.4 immut_overhead_tb=6.1",
+      "year=3 gfs=5w/12m/5y vault_tb=99.2 archive_tb=144.4 immut_overhead_tb=6.7"
+    ]
+  },
+  {
+    "name": "VM sizing period with migrated history covering retention: full retention every year (the web UI's behaviour)",
+    "args": ["vm", "--tb", "100", "--days", "35", "--weeks", "5", "--months", "12", "--years", "7", "--growth", "10", "--forecast-years", "3", "--archive", "--migrated-years", "7"],
+    "lines": [
+      "year=1 gfs=5w/12m/7y vault_tb=81.9 archive_tb=139.2 immut_overhead_tb=5.5",
+      "year=2 gfs=5w/12m/7y vault_tb=90.1 archive_tb=153.1 immut_overhead_tb=6.1",
+      "year=3 gfs=5w/12m/7y vault_tb=99.2 archive_tb=168.4 immut_overhead_tb=6.7"
+    ]
+  },
+  {
     "name": "VM with a backup copy job to Vault + Vault Archive",
     "args": ["vm", "--tb", "31.9", "--copy", "weeks=5,months=12,years=3,archive"],
     "lines": [

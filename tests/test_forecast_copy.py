@@ -72,6 +72,22 @@ class TestYearGroups(unittest.TestCase):
             (60, 0, 0, 2), (0, 18, 0, 2), (4, 0, 2, 2),
         ])
 
+    def test_copies_inherit_migrated_history(self):
+        rc, out, err, fake = run_cli(ISSUE + ["--migrated-years", "2"], VM)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual([gfs_sent(c) for c in fake.calls],
+                         [(5, 0, 0, 1), (0, 24, 3, 1), (5, 0, 0, 2), (0, 24, 4, 2)])
+        self.assertEqual([line.split(" ")[2] for line in out.splitlines() if line.startswith("target=copy1")],
+                         ["gfs=0w/24m/3y", "gfs=0w/24m/4y"])
+
+    def test_nas_and_cloud_copies_inherit_migrated_history(self):
+        _, _, _, fake = run_cli(["nas", "--tb", "50", "--forecast-years", "1", "--migrated-years", "2",
+                                 "--copy", "years=5"], NAS)
+        self.assertEqual([gfs_sent(c) for c in fake.calls], [(0, 0, 0, 1), (0, 0, 3, 1)])
+        _, _, _, fake = run_cli(["cloud", "--platform", "azure", "--tb", "10", "--forecast-years", "1",
+                                 "--migrated-years", "2", "--copy", "years=5"], CLOUD)
+        self.assertEqual([gfs_sent(c) for c in fake.calls], [(0, 0, 0, 1), (0, 0, 3, 1)])
+
     def test_copies_inherit_the_grown_source(self):
         _, _, _, fake = run_cli(ISSUE, VM)
         for _, p in fake.calls:
