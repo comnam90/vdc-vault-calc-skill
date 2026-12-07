@@ -24,6 +24,7 @@ Python 3, standard library only, with no build step and no linter.
 python3 -m unittest discover -s tests          # offline: fixtures + repo guardrails
 python3 tests/live_cases.py                    # live API: known-good cases (weekly CI, and PRs that touch them)
 python3 tools/probe.py --set ObjectStorage=false --pick disk:2 -- vm --tb 31.9   # research: vcalc's request with overrides
+python3 tools/skill_eval.py --runs 1          # skill behaviour evals (evals/); needs the claude CLI logged in
 python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py schema    # every flag and rule
 python3 plugin/skills/vdc-vault-calc/scripts/vcalc.py vm --tb 31.9 --weeks 5 --months 12 --years 3 --archive --dry-run
 claude plugin validate . && claude plugin validate plugin       # manifests
@@ -35,6 +36,8 @@ claude --plugin-dir plugin                     # try the plugin locally
 - **Tests:** `tests/README.md` describes the test seam (`fake_transport.py`), the fixtures and the live cases.
 
 ## Architecture
+
+`vcalc.py` is about 1,300 lines. Map it with `grep -nE '^(def |class |[A-Z_]+ =)' plugin/skills/vdc-vault-calc/scripts/vcalc.py`, then read only the ranges you need.
 
 Every command runs as a list of **targets**. The primary target comes from `TARGETS[cmd]`, and each `--copy` adds one more. `main()` checks every target, sends every request, and only then renders. A backup copy job is an independent run of its own target, configured per source workload by the `COPY_*` tables in `vcalc.py`.
 
@@ -87,12 +90,14 @@ When CLI behaviour changes:
 - Bump `version` in `plugin.json` and `VERSION` in `vcalc.py`. Installed copies only update when the version changes.
 - A spec that ships in slices with a release ticket bumps once, in that ticket. Each slice adds `## [Unreleased]` entries only.
 - After tagging the release, set `ref` and `sha` in `.claude-plugin/marketplace.json` to the new tag and its commit. The marketplace installs the plugin from that commit, not from main, so merging to main releases nothing.
+  - The pin gets no CHANGELOG entry: it is part of that release, and an `[Unreleased]` entry would land in the next release's notes.
 
 ## Verifying behaviour
 
 The live public API is the only source of truth, and all examples are synthetic.
 - **Live figures in docs.** Any live figure the docs quote is a case in `tests/live_cases.json`. `test_repo.py` enforces it for quoted output snippets.
 - **Web UI check.** Any payload flag combination no released command sends yet (e.g. archive on a SOBR), or a value relationship a lifted rule used to reject, is UI-checked before it's called verified: `docs/agents/ui-check.md`.
+- **Skill behaviour.** A change to what SKILL.md has the agent decide (ask or run, which flags) gets a case in `evals/`, run with `tools/skill_eval.py`. If it exits 2 because the CLI isn't logged in, ask the user to run `claude auth login`: subagents handed SKILL.md never test how the skill triggers or its `allowed-tools`.
 - **Supported features.** Check what VBR, VB for Azure and VB for AWS support with the `veeam-kb` MCP. Its usage is in the `veeam-knowledge-service` skill.
 - **Pre-13.2 v13 docs.** The `veeam-kb` index holds only the latest v13 (13.2). Earlier v13 pages are in `comnam90/veeam-docs-vbr-dump` (`docs/<topic>.md`, dated by commit). Check both before saying a VBR behaviour applies to the builds the plugin sizes.
 - **SOBR immutability** is split by tier across `immutability_performance_tier` (its scenarios cover object storage only), `hardened_repository_sobr`, `immutability_capacity_tier`, `gfs_immutability_sobr` and `block_gen`. Read the page for the tier in question. Block generation applies to object storage only.

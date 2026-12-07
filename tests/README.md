@@ -23,3 +23,5 @@ python3 tests/live_cases.py             # live API; the weekly CI job runs this
   - the CHANGELOG against the plugin version;
   - the shape of the live cases;
   - that every output snippet SKILL.md and reference.md quote has its figures pinned by one live case.
+- `test_bounds.py` gives every numeric flag, and every copy spec key with a floor, a value just below its floor (exit 2, no request) and the floor itself. A numeric flag missing from its `BOUNDS` table fails, so a new flag needs a row.
+- `test_docs.py` checks the docs against the parser and the copy tables: every flag is in `SCHEMA` and reference.md, and `SCHEMA`, SKILL.md and reference.md list exactly what `COPY_INHERITS` inherits.

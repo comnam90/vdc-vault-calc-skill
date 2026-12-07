@@ -1,10 +1,12 @@
 # Coding standards
 
-Rules a reviewer applies to a diff in this repo. Each one is a judgement call. The mechanical rules are tests in `tests/test_repo.py` and `tests/test_version.py`:
+Rules a reviewer applies to a diff in this repo. Each one is a judgement call. The mechanical rules are tests, in `tests/test_repo.py` unless named:
 - SKILL.md's line budget and its `allowed-tools` path;
 - that the manifests parse;
 - that the CHANGELOG matches the plugin version;
-- that `VERSION` matches `plugin.json`.
+- that `VERSION` matches `plugin.json` (`tests/test_version.py`);
+- that every numeric flag has a floor the CLI checks (`tests/test_bounds.py`);
+- that the docs name every flag and agree on what a copy inherits (`tests/test_docs.py`).
 
 ## Output and behaviour
 
@@ -17,6 +19,7 @@ Rules a reviewer applies to a diff in this repo. Each one is a judgement call. T
 
 - **Named constants for minimums.** VBR's minimums are named constants at the top of `vcalc.py` (`VAULT_MIN_*`, `ARCHIVE_MIN_*`, `MIN_CHANGE`). Rules use the constants, never bare numbers.
 - **Minimums, plus documented maximums.** Higher values are allowed up to the limit VBR documents, so a rule adds an upper bound only where an official Veeam doc states one (for example hardened repository immutability 7–9999 days, Vault capacity tier immutability 30–999 days). Name a maximum as a constant, like a minimum.
+- **A lifted rule keeps its floor.** A rule that is removed or relaxed often also enforced a bound nobody wrote down (`days >= immut` also kept `--days` above 0). Keep that bound as its own rule, with its row in `tests/test_bounds.py`.
 - **Rule changes are sourced.** A changed rule or constant cites an official Veeam doc or a live API observation.
 
 ## Code shape
@@ -29,6 +32,7 @@ Rules a reviewer applies to a diff in this repo. Each one is a judgement call. T
 
 - **One commit.** A change to CLI behaviour updates `SCHEMA` in `vcalc.py`, SKILL.md and reference.md in the same commit.
 - **Changed behaviour leaves no stale claim.** A change that lifts, narrows or qualifies a flag's behaviour updates every mention of it: `SCHEMA`, SKILL.md, reference.md, and any `## [Unreleased]` CHANGELOG bullet it contradicts (amend that bullet; don't append a correction). Grep for the flag to find them.
+- **Skill decisions have an eval.** A change to what SKILL.md tells the agent to decide (when to ask, which command or flags) adds or updates a case in `evals/`.
 - **Live figures are checked.** A live figure quoted in the docs' prose is one of the cases in `tests/live_cases.json`, run with the command the prose gives, so the weekly job checks it. (Quoted output snippets are checked by a test.)
 - **Changelog entries.** User-visible changes get a CHANGELOG entry under `## [Unreleased]`. Contributor-only changes are marked as not part of the installed plugin.
 - **Public sources only.** Cite only public API behaviour and official Veeam docs, never internal upstream source.

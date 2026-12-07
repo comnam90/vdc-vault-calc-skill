@@ -68,6 +68,11 @@ class TestChangelog(unittest.TestCase):
         released = re.findall(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}$", self.text, re.M)
         self.assertEqual(released[0], self.version)
 
+    def test_no_marketplace_pin_entries(self):
+        # Pinning the marketplace is part of releasing a version. An entry for it lands
+        # under [Unreleased], so the next release's notes would claim the previous tag.
+        self.assertNotRegex(self.text, r"marketplace now installs the plugin from the `v\d")
+
     def test_compare_links_reach_the_plugin_version(self):
         v = self.version
         self.assertIn(f"[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v{v}...HEAD", self.text)
