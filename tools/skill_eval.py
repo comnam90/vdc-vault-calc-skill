@@ -13,6 +13,11 @@ would fail with "Failed to authenticate". A Claude desktop app session's login
 doesn't carry over to the `claude` CLI in a shell, so log in there once with
 `claude auth login`. Extra arguments pass through to `claude plugin eval`.
 Results and the HTML report go to evals/results/ (git-ignored).
+
+An eval run can't reach calculator.veeam.com: the harness confines its network
+("a confined evaluation run"), so vcalc.py exits 3 there. Grade what the skill
+decides (it fires, the command and flags it builds, asking versus running), never
+figures; tests/live_cases.json checks the figures.
 """
 import datetime
 import json
