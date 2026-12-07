@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The marketplace now installs the plugin from the `v0.4.0` release tag.
+- Every target now checks that its numbers make sense before any request: `--weeks`, `--months`, `--years` and `--reduction` (and the same copy spec keys) of 0 or more, `--growth` above -100, and a `--window` above 0, plus for `nas` a `--change` of 0 or more and `--items-m` and `--sources` of 1 or more. Before, a negative GFS count or a zero window was sent to the calculator. These exit 2 like any other rule.
+- Contributor tooling, not part of the installed plugin:
+  - `tests/test_bounds.py` gives every numeric flag and copy spec key a tested floor, and fails when a new numeric flag has none;
+  - `tests/test_docs.py` checks that `SCHEMA` and reference.md name every flag, and that `SCHEMA`, SKILL.md and reference.md list exactly what a copy inherits;
+  - `evals/` holds a `claude plugin eval` suite for the skill's sizing period decisions, run by `tools/skill_eval.py`, which checks the CLI is logged in first;
+  - CLAUDE.md points to a quick map of `vcalc.py`, and CODING_STANDARDS.md adds rules for lifted rules and skill decisions.
 
 ## [0.4.0] - 2026-12-04
 
