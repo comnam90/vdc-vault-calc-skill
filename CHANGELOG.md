@@ -11,7 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The marketplace now installs the plugin from the `v0.4.0` release tag.
 - Every target now checks that its numbers make sense before any request: `--weeks`, `--months`, `--years` and `--reduction` (and the same copy spec keys) of 0 or more, `--growth` above -100, and a `--window` above 0, plus for `nas` a `--change` of 0 or more and `--items-m` and `--sources` of 1 or more. Before, a negative GFS count or a zero window was sent to the calculator. These exit 2 like any other rule.
 - Contributor tooling, not part of the installed plugin:
   - `tests/test_bounds.py` gives every numeric flag and copy spec key a tested floor, and fails when a new numeric flag has none;
@@ -24,7 +23,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking:** `--forecast-years N` is now the sizing period, not the calculator's projection years. For `vm` (Vault, a hardened repository or a SOBR), `nas` and `cloud`, it prints one line per year *y* = 1..N: `year=<y> gfs=<w>w/<m>m/<y>y <usual keys>`. Each year grows the source for *y* years and caps GFS at the points kept by then (weeks ≤ 52·*y*, months ≤ 12·*y*, years ≤ *y*), so 7 yearlies are no longer all sized against year-1 data. N is 1–10. `--format json` prints an array of rows with `year` and `gfs`, and `--dry-run` and `--raw` label each request `year=<y>`. Without the flag (or with `--forecast-years 0`), output and requests are unchanged. The year-N line matches the web UI's projection years only when the caps don't bite; the reference doc explains how to cross-check.
-- The marketplace now installs the plugin from the `v0.3.0` release tag.
 - The README lists the scenarios the skill sizes, and how to install it from the Claude desktop app.
 - The marketplace listing describes each scenario, and the plugin's own description is short enough not to be cut off in the plugin UI.
 

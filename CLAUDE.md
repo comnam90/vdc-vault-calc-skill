@@ -90,6 +90,7 @@ When CLI behaviour changes:
 - Bump `version` in `plugin.json` and `VERSION` in `vcalc.py`. Installed copies only update when the version changes.
 - A spec that ships in slices with a release ticket bumps once, in that ticket. Each slice adds `## [Unreleased]` entries only.
 - After tagging the release, set `ref` and `sha` in `.claude-plugin/marketplace.json` to the new tag and its commit. The marketplace installs the plugin from that commit, not from main, so merging to main releases nothing.
+  - The pin gets no CHANGELOG entry: it is part of that release, and an `[Unreleased]` entry would land in the next release's notes.
 
 ## Verifying behaviour
 
