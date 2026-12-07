@@ -1,10 +1,10 @@
 # Coding standards
 
-Rules a reviewer applies to a diff in this repo. Each one is a judgement call. The mechanical rules are tests in `tests/test_repo.py` and `tests/test_version.py`:
+Rules a reviewer applies to a diff in this repo. Each one is a judgement call. The mechanical rules are tests, in `tests/test_repo.py` unless named:
 - SKILL.md's line budget and its `allowed-tools` path;
 - that the manifests parse;
 - that the CHANGELOG matches the plugin version;
-- that `VERSION` matches `plugin.json`;
+- that `VERSION` matches `plugin.json` (`tests/test_version.py`);
 - that every numeric flag has a floor the CLI checks (`tests/test_bounds.py`);
 - that the docs name every flag and agree on what a copy inherits (`tests/test_docs.py`).
 

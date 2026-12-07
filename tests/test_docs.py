@@ -40,28 +40,32 @@ def words(text):
     return set(re.findall(r"[a-z][a-z-]*", text))
 
 
+def names(text, name):
+    """name as a whole word or flag: --archive is not found in --archive-days."""
+    return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text)
+
+
 class TestFlagsDocumented(unittest.TestCase):
     def test_every_flag_is_in_the_schema(self):
-        self.assertEqual({f for f in documented_flags() if f not in vcalc.SCHEMA}, set())
+        self.assertEqual({f for f in documented_flags() if not names(vcalc.SCHEMA, f)}, set())
 
     def test_every_flag_is_in_the_reference(self):
         ref = read("reference.md")
-        self.assertEqual({f for f in documented_flags() if not re.search(rf"{f}\b", ref)}, set())
+        self.assertEqual({f for f in documented_flags() if not names(ref, f)}, set())
 
 
 class TestCopyInheritance(unittest.TestCase):
     """Each doc's inherited list names exactly COPY_INHERITS, with nas's extra keys after "nas also"."""
 
-    def check(self, text, names=None):
-        names = names or {}
+    def check(self, text, name=lambda key: key, inherited=INHERITED):
         m = re.search(r"nas`? also", text)
         before, nas_part = (text[:m.start()], text[m.end():]) if m else (text, "")
-        for key in INHERITED:
+        for key in inherited:
             with self.subTest(key=key):
-                self.assertIn(names.get(key, key), text)
+                self.assertTrue(names(text, name(key)), f"{key} not in: {text}")
         for key in NAS_ONLY:
             with self.subTest(nas_only=key):
-                self.assertIn(key, nas_part)
+                self.assertTrue(names(nas_part, name(key)), f"{key} not after 'nas also'")
                 self.assertNotIn(key, words(before))
         return text
 
@@ -74,12 +78,13 @@ class TestCopyInheritance(unittest.TestCase):
         ref = read("reference.md")
         line = re.search(r"^- \*\*Inherited from the source.*$", ref, re.M).group(0)
         # reduction is inherited unless the spec sets it, so it has its own bullet
-        self.check(line + " reduction" * bool(re.search(r"`reduction` is inherited unless", ref)))
+        self.check(line, lambda key: f"--{key}", [k for k in INHERITED if k != "reduction"])
+        self.assertRegex(ref, r"\*\*Compression:\*\* `reduction` is inherited unless the spec sets it")
         self.assertEqual({k for k in NOT_INHERITED if f"`--{flag(k)}`" in line}, set())
 
     def test_skill(self):
         line = re.search(r"^- \*\*Inherited:\*\*.*$", read("SKILL.md"), re.M).group(0)
-        self.check(line, SKILL_NAMES)
+        self.check(line, lambda key: SKILL_NAMES.get(key, key))
 
 
 if __name__ == "__main__":

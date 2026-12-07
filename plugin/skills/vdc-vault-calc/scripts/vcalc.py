@@ -195,23 +195,23 @@ def platform_block_gen(a):
 
 def source_problems(a):
     """The source-data checks shared by vm, a hardened repository and cloud."""
-    return source_shape_problems(a) + change_problems(a)
+    return source_floor_problems(a) + change_problems(a)
 
 
-def source_shape_problems(a):
-    """Source data every workload needs: a size, growth that leaves some data, and a
-    backup window (vm, nas) of some length."""
+def source_floor_problems(a):
+    """Floors on source data every workload shares: a size, growth that leaves some
+    data, and a backup window of some length (cloud has no --window)."""
     errs = ["--tb must be > 0"] if a.tb <= 0 else []
     if a.growth <= -100:
         errs.append("--growth must be > -100 (% per year; -100 would leave no data)")
-    if getattr(a, "window", 1) <= 0:
+    if "window" in vars(a) and a.window <= 0:
         errs.append("--window must be > 0 (backup window hours)")
     return errs
 
 
-def count_problems(a, key=cli_flag):
-    """GFS point counts and compression can't be negative. Every target checks them,
-    naming settings with key()."""
+def policy_floor_problems(a, key=cli_flag):
+    """GFS point counts and compression can't be negative. Every target checks them
+    (a copy too), naming settings with key()."""
     return [f"{key(k)} must be >= 0" for k in ("weeks", "months", "years", "reduction")
             if getattr(a, k) < 0]
 
@@ -226,7 +226,7 @@ def change_problems(a):
 
 def problems_vm(a, key=cli_flag):
     """VBR's Vault rules for a VM/Agent target, naming settings with key()."""
-    errs = source_problems(a) + count_problems(a, key)
+    errs = source_problems(a) + policy_floor_problems(a, key)
     if a.immut < VAULT_MIN_IMMUT:
         errs.append(f"{key('immut')} must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
     if a.days < VAULT_MIN_DAYS:
@@ -403,7 +403,7 @@ def compact_points(points):
 
 def hardened_tier_problems(a):
     """VBR's rules for a hardened repository, on its own or as a SOBR performance tier."""
-    errs = source_problems(a) + count_problems(a)
+    errs = source_problems(a) + policy_floor_problems(a)
     if not HARDENED_MIN_IMMUT <= a.immut <= HARDENED_MAX_IMMUT:
         errs.append(f"--immut must be {HARDENED_MIN_IMMUT}-{HARDENED_MAX_IMMUT} days on a hardened repository")
     if a.days < a.immut:
@@ -564,7 +564,7 @@ def sobr_local_figures(t, local):
 
 def problems_nas(a, key=cli_flag):
     """VBR's Vault rules for a NAS/Object target, naming settings with key()."""
-    errs = source_shape_problems(a) + count_problems(a, key)
+    errs = source_floor_problems(a) + policy_floor_problems(a, key)
     if a.change < 0:
         errs.append("--change must be >= 0")
     if a.items_m is not None and a.items_m < 1:
@@ -729,7 +729,7 @@ POINTS_DRIFT_TB = 0.05  # report points_drift_tb when the two engines differ by 
 
 
 def validate_cloud(a):
-    errs = source_problems(a) + count_problems(a)
+    errs = source_problems(a) + policy_floor_problems(a)
     if a.immut < VAULT_MIN_IMMUT:
         errs.append(f"--immut must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
     if a.days < VAULT_MIN_DAYS:

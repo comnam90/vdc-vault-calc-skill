@@ -10,6 +10,12 @@ import unittest
 
 from fake_transport import run_cli, vcalc
 
+
+def floor(n):
+    """(just below, at) for an integer floor."""
+    return str(n - 1), str(n)
+
+
 BASE = {
     "vm": ["vm", "--tb", "10"],
     "nas": ["nas", "--tb", "10"],
@@ -30,23 +36,25 @@ SHARED = {
     "--weeks": ("-1", "0"),
     "--months": ("-1", "0"),
     "--years": ("-1", "0"),
-    "--immut": ("29", "30"),
+    "--immut": floor(vcalc.VAULT_MIN_IMMUT),
     "--growth": ("-100", "-99"),
     "--forecast-years": ("-1", "0"),
     "--migrated-years": ("-1", "0"),
 }
 BOUNDS = {
-    "vm": {**SHARED, "--change": ("0.09", "0.1"), "--days": ("29", "30"), "--window": ("0", "0.5"),
-           "--archive-days": ("89", "90"), "--archive-immut": ("179", "180"),
-           "--move-days": ("-1", "0"), "--capacity-immut": ("29", "30")},
+    "vm": {**SHARED, "--change": ("0.09", str(vcalc.MIN_CHANGE)), "--days": floor(vcalc.VAULT_MIN_DAYS),
+           "--window": ("0", "0.5"), "--archive-days": floor(vcalc.ARCHIVE_MIN_MOVE),
+           "--archive-immut": floor(vcalc.ARCHIVE_MIN_IMMUT),
+           "--move-days": ("-1", "0"),  # 0: move on the first day (SCHEMA: --move-days >=0)
+           "--capacity-immut": floor(vcalc.CAPACITY_MIN_IMMUT)},
     "nas": {**SHARED, "--change": ("-1", "0"), "--days": ("0", "1"), "--window": ("0", "0.5"),
             "--items-m": ("0", "1"), "--sources": ("0", "1")},
-    "cloud": {**SHARED, "--change": ("0.09", "0.1"), "--days": ("29", "30")},
+    "cloud": {**SHARED, "--change": ("0.09", str(vcalc.MIN_CHANGE)), "--days": floor(vcalc.VAULT_MIN_DAYS)},
 }
 # Copy spec keys with a floor, checked by the copy engine's rules (a cloud copy is a vm run).
-COPY_SHARED = {"immut": ("29", "30"), "reduction": ("-1", "0"),
+COPY_SHARED = {"immut": floor(vcalc.VAULT_MIN_IMMUT), "reduction": ("-1", "0"),
                "weeks": ("-1", "0"), "months": ("-1", "0"), "years": ("-1", "0")}
-COPY_BOUNDS = {"vm": {**COPY_SHARED, "days": ("29", "30")}, "nas": {**COPY_SHARED, "days": ("0", "1")}}
+COPY_BOUNDS = {"vm": {**COPY_SHARED, "days": floor(vcalc.VAULT_MIN_DAYS)}, "nas": {**COPY_SHARED, "days": ("0", "1")}}
 COPY_BOUNDS["cloud"] = COPY_BOUNDS["vm"]
 
 
