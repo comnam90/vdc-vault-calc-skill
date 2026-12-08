@@ -9,7 +9,10 @@ All findings are the **calculator's** behaviour, measured. No VB for Azure / VB 
 - **The figure is `data.dbCapacityTb`.** It holds the DB **object tier** only, with growth applied. The snapshot tier is reported separately in `dbMonthlyCapacityTb*Snap` and is never added to `dbCapacityTb`.
 - **Azure (`Type` 0) DB = `/PublicCloud` VM, figure for figure.** Every case where both were sent agreed: 6.7, 7.2 and 9.95 TB. CompressionPercent applies, and immutability adds 10 days of block generation.
 - **AWS (`Type` 1) DB = exactly 2x the Azure DB at CompressionPercent 50.** On AWS, CompressionPercent is ignored for DB (0 and 50 both give 13.4). Immutability still adds **10** days of block generation. That differs from the AWS VM figure, which is compressed and uses 25 days.
-- **Against `/VmAgent` (Vault, `blockGenerationDays` 10, Reduction = CompressionPercent):** the Azure DB matches on daily-only, immutability-window and yearly-GFS cases (7.2, 10.2, 6.15, 8.1). It doesn't match with 12 monthlies: `/PublicCloud` gives 9.95 for both DB and VM, `/VmAgent` gives 10.0. The AWS DB equals `/VmAgent` at block generation 10 with Reduction 0, but that is inferred from the 2x relation, not measured directly.
+- **Against `/VmAgent` (Vault, `blockGenerationDays` 10, Reduction = CompressionPercent):**
+  - The Azure DB matches on daily-only, immutability-window and yearly-GFS cases (7.2, 10.2, 6.15, 8.1).
+  - It doesn't match with 12 monthlies: `/PublicCloud` gives 9.95 for both DB and VM, `/VmAgent` gives 10.0.
+  - The AWS DB (14.4 with immutability) equals `/VmAgent` at Reduction **0** and block generation **10**, measured. That is the Azure-edition setting, not the 30 that `vm --platform aws` sends.
 - **DB and VM inputs are independent** in one request. Adding `Vm*` doesn't change any `db*` field, and adding `Db*` doesn't change the VM figure.
 - **The monthly DB fields agree with the main figure on both platforms.** `dbMonthlyCapacityTbProjectedObject` = `dbCapacityTb`, and `...InitialObject` is the same figure before growth. This held with immutability, GFS and growth on AWS. The VM fields, by contrast, are wrong for AWS: 7.95 vs 7.2.
 - **Silently accepted:** misspelled keys (dropped), case-variant keys (accepted, because binding is case-insensitive), a change of 0 (read as 1%), a change below 0.1% (shrinks the whole result) and a negative change (negative capacity, HTTP 200).
@@ -27,7 +30,10 @@ dbCapacityTb = (1 - r) * S * [ 1 + c * (7*ceil(d/7) - 1)          # one full + w
 
 - W' is the weeklies beyond the daily window's weeks (W − ceil(d/7)), M' is the monthlies beyond the first, Y is the yearlies.
 - I is `DbImmutabilityDays`; I = 0 behaves like I = d.
-- This rule fits every measurement below. It is a fit, not a documented formula. The GFS per-point weights (3, 5 and 18 days of change) come from one or two points each.
+- The rule fits every measurement below with a change of 0.1% or more. It is a fit, not a documented formula.
+- It doesn't fit change 0, 0.05 or -1 (see the first table).
+- The GFS terms were measured at Days 30 only. At Days 30, "monthlies beyond the first" and "monthlies beyond the daily window" are the same thing, so the data can't tell which one M' means.
+- The GFS per-point weights (3, 5 and 18 days of change) come from one or two points each.
 
 ## Evidence
 
@@ -55,7 +61,7 @@ dbCapacityTb = (1 - r) * S * [ 1 + c * (7*ceil(d/7) - 1)          # one full + w
 | `DbChangeRatePercent` 2 | 8.4 | incremental part doubles |
 | `CompressionPercent` 0 | 13.4 | whole figure doubles |
 | change 0.1 | 5.17 | |
-| change 0 | 6.7 | read as 1% (`dbApiCalls` 10486 vs 45718) |
+| change 0 | 6.7 | capacity reads as 1%, but `dbApiCalls` doesn't (10486 vs 45718 at 1%) |
 | change 0.05 | 2.585 | below the 5 TB full: shrinks the whole result |
 | change -1 | -51.7 | HTTP 200, `dbApiCalls` -24746 |
 
@@ -140,6 +146,7 @@ The DB figures equal the DB-only requests above (6.7, 9.95, 13.4, 14.4). On AWS 
 | `vm --tb 10 --days 30 --platform azure` | 7.2 | 7.2 |
 | same `--years 1` | 8.1 | 8.1 |
 | same `--months 12` | **10.0** | **9.95** |
+| probe `--set Reduction=0 -- vm --tb 10 --days 30 --platform azure` | 14.4 | AWS DB, Immutability: 14.4 |
 | probe `--set immutablePerfDays=90 --set immutableCapDays=90 -- vm --tb 10 --days 30` | 10.2 | 10.2 (ImmutabilityDays 90) |
 | probe `--set retention.days=10 --set days=10 --set immutablePerfDays=10 --set immutableCapDays=10 -- vm --tb 10 --days 30` | 6.15 | 6.15 (Days 10) |
 
@@ -158,11 +165,9 @@ The public OpenAPI document at `https://calculator.veeam.com/vse/api/swagger/v1/
 - `CompressionPercent` "Applies to Azure DB backups and to VM object-tier backups on Azure and AWS".
 - `dbCapacityTb` is the total DB capacity "including compression (where applicable), growth projection, and any immutability overhead".
 
-The schema doesn't match on one point. It says all snapshot-tier calculations ignore `CompressionPercent`, but the Azure snapshot figure is compressed (5.3 at 7 days, the same as the object rule).
-
 ## Still open
 
 - **Why 12 monthlies differ by 0.05 TB** between `/PublicCloud` (9.95) and `/VmAgent` (10.0). The weekly-GFS comparison wasn't measured against `/VmAgent`.
 - **The GFS weights** of 3, 5 and 18 days of change per weekly, monthly and yearly point beyond the daily window are fitted from few points. Weeklies combined with monthlies weren't tested.
-- **AWS DB vs `/VmAgent` at Reduction 0** wasn't sent directly.
+- **Whether the Azure snapshot tier reads `CompressionPercent` or a fixed 50%.** The schema says snapshot tiers use a fixed reduction, and 5.3 at 7 days fits either reading. Snapshot storage is out of scope for the map.
 - **Whether VB for Azure / VB for AWS write DB backups to Vault (or any object repository) in a way this model reflects** is a product question for the docs ticket, not measured here.
