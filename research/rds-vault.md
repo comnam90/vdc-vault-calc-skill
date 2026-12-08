@@ -18,7 +18,7 @@ Every finding is **cited VB for AWS / VBR behaviour**, from the official Help Ce
 - **Yes, these backups can target Vault.** The policy's image-level target can be "a backup repository or a storage vault". It must be the **AWS edition** of Vault, with the **S3 Standard-IA** storage class, as for EC2.
 - **Immutability** works as it does for EC2. The lock is the policy retention plus block generation (up to 25 days). The appliance docs set no minimum.
 - **Every RDS backup session writes a full backup.** There is no incremental chain, and each restore point is independent. Retention is set per schedule: daily (several runs a day possible), weekly, monthly and yearly. Each is kept for a number of days, months or years, and harmonized scheduling reuses one point across schedules. There is no VBR-style GFS flag.
-- **VBR backup copy jobs can copy only the SQL Server backups.** PostgreSQL and Oracle RDS backups aren't listed as copyable. A copy uses the VM backup copy wizard, which offers GFS. The docs say nothing about sending these copies on to Vault Archive.
+- **VBR backup copy jobs can copy only the SQL Server backups.** PostgreSQL and Oracle RDS backups aren't listed as copyable. A copy uses the VM backup copy wizard, which offers GFS, in immediate copy mode only. The docs say nothing about sending these copies on to Vault Archive.
 - **Version:** this is the VBR 13.2 user guide. VB for AWS 9.1 made image-level backups of PostgreSQL only. The docs don't say which build added SQL Server and Oracle.
 
 ## Evidence
@@ -120,7 +120,7 @@ Every finding is **cited VB for AWS / VBR behaviour**, from the official Help Ce
 
 **Only the SQL Server backups can be copied.** "About Backup Copy" lists "Backups of Microsoft SQL Server DB instances created by Veeam Plug-In for AWS", alongside EC2. It doesn't list Oracle or PostgreSQL RDS backups, and that list is how the page defines which backup types a copy job supports. https://helpcenter.veeam.com/docs/vbr/userguide/about_backup_copy.html
 
-The 13.0.1.2067 capture of the same page in the dump lists EC2 only, so the SQL Server line was added in 13.1 or later.
+The 13.0.1.2067 capture of the same page in the dump lists EC2 only, so the SQL Server line was added in 13.1 or later. The dump holds no 13.1 pages (its newest build is 13.0.2.29), so it can't narrow this further.
 
 **Source: an external repository.** The same page says "You can copy such backups from external repositories but not to them". "Veeam Data Cloud Vault for AWS" is an external repository type, registered from VBR 13.1 with no shared keys.
 - https://helpcenter.veeam.com/docs/vbr/userguide/external_repository.html
@@ -128,7 +128,7 @@ The 13.0.1.2067 capture of the same page in the dump lists EC2 only, so the SQL 
 
 **Wizard: the VM / physical machine backup copy job.**
 - Its "From backups" source "is only available for backup copy jobs that process backups of Amazon EC2 instances, Microsoft SQL Server DB instances, Microsoft Azure and Google Cloud". https://helpcenter.veeam.com/docs/vbr/userguide/backup_copy_vms.html
-- Both copy modes list the SQL Server DB instance backups. https://helpcenter.veeam.com/docs/vbr/userguide/backup_copy_modes.html
+- **Immediate copy only.** The immediate copy mode lists "Backups of Microsoft SQL Server DB instances created by Veeam Plug-In for AWS". The periodic copy mode's list names EC2 but not the SQL Server DB instance backups. https://helpcenter.veeam.com/docs/vbr/userguide/backup_copy_modes.html
 - The wizard's target step offers GFS ("Keep certain full backups longer for archival purposes"), with weekly, monthly and yearly fulls. https://helpcenter.veeam.com/docs/vbr/userguide/backup_copy_target.html
 - *Inferred:* the target can be a Vault or a SOBR, as for any VM copy job. No page restricts the target for this source.
 
