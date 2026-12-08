@@ -733,9 +733,11 @@ def validate_cloud(a):
     errs = source_problems(a) + policy_floor_problems(a)
     if a.immut is not None:
         errs.append("cloud has no --immut: VB for Azure / VB for AWS lock backups for their retention "
-                    "plus block generation, with no separate immutability period; set --days instead")
-    if a.days < VAULT_MIN_DAYS:
-        errs.append(f"--days must be >= {VAULT_MIN_DAYS} for Vault")
+                    "plus block generation, with no separate immutability period, so set --days instead")
+    # --days is also the immutability, so it carries both Vault minimums
+    min_days = max(VAULT_MIN_DAYS, VAULT_MIN_IMMUT)
+    if a.days < min_days:
+        errs.append(f"--days must be >= {min_days} for Vault")
     if a.archive:
         errs.append('cloud has no Vault Archive; the only route is a VBR backup copy job: '
                     'use --copy "...,archive"')

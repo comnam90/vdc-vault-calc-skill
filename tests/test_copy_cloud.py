@@ -138,7 +138,7 @@ class TestCloudCopyRules(unittest.TestCase):
                             contains=["error: copy1: Vault Archive needs an Azure-edition Vault performance tier"])
 
     def test_vm_rules_apply(self):
-        # cloud lets immut exceed days; a cloud copy follows the vm rules
+        # a cloud copy is a VBR job, so it follows the vm rules: immut >= 30 and <= days
         self.assertRejected("immut=60", contains=["error: copy1: days (30) must be >= immut (60)"])
         self.assertRejected("immut=20", contains=["error: copy1: immut must be >= 30"])
         self.assertRejected("archive", contains=["error: copy1: Vault Archive needs weeks>=26 or months>=6 or years>=1"])
