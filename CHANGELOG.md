@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- reference.md Known limits: **Daily chain without GFS.** The calculator lays out whole weeks of daily points (35 for 30 days), while a VBR job or backup copy job writing to Vault with no GFS is forever forward incremental and keeps N + 1, so `vault_tb` is off by −1 to +5 daily increments. No CLI change. The Retention chains sentence now says the calculator, not Vault, lays out 35.
 - The skill derives `vm --tb` from an RVTools export: reference.md Units has a **Source size from RVTools** section (the per-VM rule, a totalling script, caveats, the VBR Data size cross-check, citations), and SKILL.md's arithmetic rule now limits results, not inputs (totalling an export with a script is allowed). No CLI change. Contributor-only, not part of the installed plugin: two eval cases (`rvtools-totals`, `arithmetic-rule-guard`).
 - reference.md Known limits: VB for Azure / VB for AWS start a block generation per backup schedule type, while the calculator adds one, so `cloud` may undercount with GFS on.
 - Contributor guardrails, none of them part of the installed plugin:

@@ -353,5 +353,15 @@
     "args": ["nas", "--tb", "10"],
     "set": {"primaryCopy.repo.immutabilityDays": 7, "primaryCopy.retentionDays": 7},
     "status": 200
+  },
+  {
+    "name": "VM daily chain without GFS is whole weeks: 30 days lays out 35 points",
+    "args": ["vm", "--tb", "10", "--days", "30", "--points"],
+    "lines": ["performance(35pts,6.7TB):"]
+  },
+  {
+    "name": "VM daily chain without GFS is whole weeks: 36 days lays out 42 points",
+    "args": ["vm", "--tb", "10", "--days", "36", "--points"],
+    "lines": ["performance(42pts,7.05TB):"]
   }
 ]
