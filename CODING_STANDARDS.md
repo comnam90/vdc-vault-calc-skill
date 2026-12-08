@@ -35,6 +35,7 @@ Rules a reviewer applies to a diff in this repo. Each one is a judgement call. T
 - **Skill decisions have an eval.** A change to what SKILL.md tells the agent to decide (when to ask, which command or flags) adds or updates a case in `evals/`.
 - **Live figures are checked.** A live figure quoted in the docs' prose is one of the cases in `tests/live_cases.json`, run with the command the prose gives, so the weekly job checks it. (Quoted output snippets are checked by a test.)
 - **Changelog entries.** User-visible changes get a CHANGELOG entry under `## [Unreleased]`. Contributor-only changes are marked as not part of the installed plugin.
+- **Say whose behaviour it is.** A claim in reference.md names its subject. Either it's what the calculator computes, pinned by a live case or a measurement, or it's what VBR, VB for Azure or VB for AWS does, cited to helpcenter. One doesn't stand in for the other. "The calculator lays out 35 points" is a calculator claim. "Vault holds 35 points" makes it a VBR claim that the docs contradict.
 - **Public sources only.** Cite only public API behaviour and official Veeam docs, never internal upstream source.
 
 ## Tests
