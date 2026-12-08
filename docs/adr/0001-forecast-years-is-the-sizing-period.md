@@ -10,3 +10,5 @@ The calculator's "projection years" grows the source, then sizes full GFS retent
 ## Consequences
 
 - `--forecast-years` no longer matches the web UI's projection years. A UI cross-check has to set GFS to the capped values, or use `--migrated-years` ≥ the retention years. That covers all history, and it reproduces the calculator's behaviour.
+
+_Amended for #85: the skill rule cited under "Considered options" now limits results, not inputs; the decision is unchanged._
