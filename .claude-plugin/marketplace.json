@@ -12,8 +12,8 @@
         "source": "git-subdir",
         "url": "comnam90/vdc-vault-calc-skill",
         "path": "plugin",
-        "ref": "v0.5.0",
-        "sha": "2b5e45439b95d5dc567fd85ac2d925210369beda"
+        "ref": "v0.5.1",
+        "sha": "f5fd563d923816d2d9efd671c28bd522015331eb"
       },
       "description": "Sizes Veeam Data Cloud Vault and Vault Archive storage (TiB) with the official Veeam calculator, for: VM/Agent backups by Veeam Backup & Replication, with optional Vault Archive; NAS file share and object storage backups; VM backups by Veeam Backup for Microsoft Azure / for AWS; a local hardened repository, alone or in a SOBR with a Vault capacity tier; and backup copy jobs of any of these to Vault. Requires Python 3 (install it first on Windows). Unofficial."
     }
