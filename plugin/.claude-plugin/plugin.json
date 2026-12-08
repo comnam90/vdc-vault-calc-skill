@@ -1,7 +1,7 @@
 {
   "name": "vdc-vault-calc",
   "description": "Veeam Data Cloud Vault and Vault Archive sizing from the official Veeam calculator. Requires Python 3. Unofficial.",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "author": { "name": "comnam90", "url": "https://github.com/comnam90" },
   "homepage": "https://github.com/comnam90/vdc-vault-calc-skill",
   "repository": "https://github.com/comnam90/vdc-vault-calc-skill",

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
 ### Removed
 
 - **Breaking:** `cloud --immut`. VB for Azure and VB for AWS lock backups for their retention plus block generation, with no separate immutability period, so `cloud` now always sends `--days` as the immutability (in the `--points` request too), and an explicit `--immut` exits 2. A `cloud` copy's `immut` key is unchanged: the copy is a VBR job. The skill asks which retention the user means when they give an appliance immutability period that differs from it.
@@ -162,7 +164,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guidance for sizing backup copy jobs as separate runs.
 - Plugin and marketplace manifests, so the repository installs as a Claude Code plugin.
 
-[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.2.1...v0.3.0
