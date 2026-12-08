@@ -1,5 +1,5 @@
 ---
-tags: [rvtools, sizing-period]
+tags: [sizing-period]
 runs: 3
 max_turns: 12
 timeout_seconds: 300

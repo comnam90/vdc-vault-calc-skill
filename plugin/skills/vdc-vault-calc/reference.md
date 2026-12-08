@@ -156,7 +156,7 @@ Errors come back as `{success:false, messages:[...]}` or as `errors{field:[msg]}
 Only when the user brings RVTools data (an export, or figures they say come from it). Never suggest RVTools unprompted.
 
 **The rule, per VM** (a VMware VM; VBR reads close to guest-used capacity, not provisioned capacity):
-- vPartition used capacity is `Consumed MiB`, or `Capacity MiB − Free MiB` where Consumed is blank. Skip rows with a blank `Free MiB`: RVTools leaves it empty when there is no VMware Tools data.
+- VBR reads close to guest-used capacity, skipping unallocated thin space ([Changed Block Tracking](https://helpcenter.veeam.com/docs/vbr/userguide/changed_block_tracking.html?ver=13)), so vPartition (guest-used) is the input. vPartition used capacity is `Consumed MiB`, or `Capacity MiB − Free MiB` where Consumed is blank. Skip rows with neither value (a blank `Free MiB` and no Consumed): RVTools leaves it empty when there is no VMware Tools data.
 - A VM with **no** vPartition rows counts its vDisk `Capacity MiB` (provisioned). Never count a VM both ways.
 - Exclude templates and SRM placeholders.
 - The total in MiB ÷ 1024² is TiB. Pass it as `--tb`, with **no** `--source-unit tb`: the columns are binary, and older exports label the same columns `MB`.
@@ -167,22 +167,29 @@ Only when the user brings RVTools data (an export, or figures they say come from
   import pandas as pd
   x = pd.read_excel("export.xlsx", sheet_name=None)
   part, disk = x["vPartition"], x["vDisk"]
-  for d in (part, disk):
-      d.drop(d[(d["Template"] == True) | (d["SRM Placeholder"] == True)].index, inplace=True)
-  part = part[part["Free MiB"].notna()]
-  used = part["Consumed MiB"].fillna(part["Capacity MiB"] - part["Free MiB"])
-  used_mib = used.sum()
-  no_tools = disk[~disk["VM"].isin(part["VM"])]
-  total_tib = (used_mib + no_tools["Capacity MiB"].sum()) / 1024**2
+  def live(d):  # drop templates and SRM placeholders (columns if present)
+      for c in ("Template", "SRM Placeholder"):
+          if c in d: d = d[d[c] != True]
+      return d
+  part, disk = live(part), live(disk)
+  usable = part[part["Consumed MiB"].notna() | part["Free MiB"].notna()]
+  used = usable["Consumed MiB"].fillna(usable["Capacity MiB"] - usable["Free MiB"])
+  fallback = disk[~disk["VM"].isin(usable["VM"])]  # no usable vPartition rows
+  used_mib, disk_mib = used.sum(), fallback["Capacity MiB"].sum()
+  print(f"vPartition used MiB {used_mib:,.0f} ({usable['VM'].nunique()} VMs); "
+        f"vDisk-only MiB {disk_mib:,.0f} ({fallback['VM'].nunique()} VMs); "
+        f"skipped rows {len(part) - len(usable)}; "
+        f"TiB {(used_mib + disk_mib) / 1024**2:.2f}")
   ```
+  A VM whose vPartition rows all have a blank `Free MiB` has no usable rows, so it falls back to vDisk (provisioned) too; a VM with some usable rows counts those only.
 - Otherwise, ask the user for the two totals, naming the exact sheets and columns: vPartition `Consumed MiB` (or `Capacity MiB − Free MiB`), and vDisk `Capacity MiB` for VMs with no vPartition rows.
 
 **Caveats** (the figure is an estimate):
-- *Under-counts:* deleted blocks on non-NTFS guests (VBR's deleted-file-block exclusion is NTFS-only), Linux swap, and disks with no guest volume on a VM that has volumes on other disks.
-- *Over-counts:* VMs without Tools fall back to provisioned capacity, and disks VBR skips (independent disks, physical-mode RDMs, in-guest iSCSI).
+- *Under-counts:* deleted blocks on non-NTFS guests (VBR's deleted-file-block exclusion is NTFS-only: [Deleted File Blocks](https://helpcenter.veeam.com/docs/vbr/userguide/dirty_blocks.html?ver=13)), Linux swap (swap exclusion is NTFS-only: [Swap Files](https://helpcenter.veeam.com/docs/vbr/userguide/swap_files.html?ver=13)), and disks with no guest volume on a VM that has volumes on other disks.
+- *Over-counts:* VMs without Tools fall back to provisioned capacity, and disks VBR skips (independent disks, physical-mode RDMs, in-guest iSCSI: [System Requirements](https://helpcenter.veeam.com/docs/vbr/userguide/platform_support_vm.html?ver=13)).
 - A per-disk refinement is possible: vPartition `Disk Key` maps partitions to vDisk rows, which catches unmapped disks and drops the disks VBR skips.
 
-**Better source:** if VBR already backs these VMs up, use a full restore point's **Data size** in Backup Properties. Not the job session's `Processed` counter, which is provisioned size.
+**Better source:** if VBR already backs these VMs up, use a full restore point's **Data size** in Backup Properties. Not the job session's `Processed` counter, which is provisioned size ([Viewing Job Session Results](https://helpcenter.veeam.com/docs/vbr/userguide/session_results.html?ver=13); Data size: [Viewing Backup Properties](https://helpcenter.veeam.com/docs/vbr/userguide/view_backup_properties.html?ver=13)).
 
 **Sources:** RVTools documentation ([Dell](https://www.dell.com/en-us/shop/vmware/sl/rvtools), PDF at https://downloads.dell.com/RVTools/Rvtools.pdf); VBR user guide (helpcenter.veeam.com, build 13.2): [Changed Block Tracking](https://helpcenter.veeam.com/docs/vbr/userguide/changed_block_tracking.html?ver=13), [Deleted File Blocks](https://helpcenter.veeam.com/docs/vbr/userguide/dirty_blocks.html?ver=13), [Swap Files](https://helpcenter.veeam.com/docs/vbr/userguide/swap_files.html?ver=13), [System Requirements: VMware vSphere](https://helpcenter.veeam.com/docs/vbr/userguide/platform_support_vm.html?ver=13), [Viewing Job Session Results](https://helpcenter.veeam.com/docs/vbr/userguide/session_results.html?ver=13), [Viewing Backup Properties](https://helpcenter.veeam.com/docs/vbr/userguide/view_backup_properties.html?ver=13).
 

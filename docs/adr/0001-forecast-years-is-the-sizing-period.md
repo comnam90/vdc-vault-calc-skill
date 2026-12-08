@@ -5,7 +5,7 @@ The calculator's "projection years" grows the source, then sizes full GFS retent
 ## Considered options
 
 - **A separate `--sizing-years` flag next to `--forecast-years`.** Rejected: both flags would mean "how many years ahead we size", and that overlap is how the bad result happened.
-- **Skill-text only, with the model computing the caps.** Rejected: it breaks the skill's rule that the model never does the sizing arithmetic itself, and per-year runs with copies get error-prone.
+- **Skill-text only, with the model computing the caps.** Rejected: it breaks the skill's rule that the model never computes results (storage, growth, GFS caps) itself, and per-year runs with copies get error-prone.
 
 ## Consequences
 
