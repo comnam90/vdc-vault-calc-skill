@@ -58,7 +58,7 @@ vcalc.py nas  --tb N [--type nas|object] [--items-m =int(tb)] [--sources 1] [--c
               [--days 30] [--weeks 0] [--months 0] [--years 0] [--immut 30] [--platform azure|aws]
               [--growth 0 --forecast-years 0 [--migrated-years 0]] [--window 8] [--copy "k=v,..."]...
 vcalc.py cloud --platform azure|aws --tb N [--change 1] [--reduction 50] [--days 30] [--weeks 0]
-              [--months 0] [--years 0] [--immut =days] [--growth 0 --forecast-years 0 [--migrated-years 0]]
+              [--months 0] [--years 0] [--growth 0 --forecast-years 0 [--migrated-years 0]]
               [--copy "k=v,..."]...
               (VB for Azure / VB for AWS VM backups straight to Vault; --platform required)
 common: --format text|json  --points (vm, cloud; restore point list)  --raw  --dry-run
@@ -90,7 +90,8 @@ rules (vm --repo hardened --capacity: a SOBR, hardened repository performance ti
   checked but never sent: the capacity tier's immutability is always --capacity-immut.
   --capacity, --move-days and --capacity-immut exit 2 without --repo hardened --capacity.
 rules (nas): no archive tier in Vault NAS; GFS weeks/months/years add to Vault storage.
-rules (cloud): immut>=30, days>=30; immut may exceed days; change>=0.1.
+rules (cloud): immutability is the appliance's (retention plus block generation, no separate
+  setting; --immut exits 2), days>=30, change>=0.1.
   No --archive: use a VBR copy job.
   Block generation is the appliance's, applied by the calculator: azure=10d, aws=25d.
 --forecast-years N (vm, nas, cloud): the sizing period, 0-10. 0 (default): full retention on today's
@@ -730,10 +731,13 @@ POINTS_DRIFT_TB = 0.05  # report points_drift_tb when the two engines differ by 
 
 def validate_cloud(a):
     errs = source_problems(a) + policy_floor_problems(a)
-    if a.immut < VAULT_MIN_IMMUT:
-        errs.append(f"--immut must be >= {VAULT_MIN_IMMUT} days (Vault minimum)")
-    if a.days < VAULT_MIN_DAYS:
-        errs.append(f"--days must be >= {VAULT_MIN_DAYS} for Vault")
+    if a.immut is not None:
+        errs.append("cloud has no --immut: VB for Azure / VB for AWS lock backups for their retention "
+                    "plus block generation, with no separate immutability period, so set --days instead")
+    # --days is also the immutability, so it carries both Vault minimums
+    min_days = max(VAULT_MIN_DAYS, VAULT_MIN_IMMUT)
+    if a.days < min_days:
+        errs.append(f"--days must be >= {min_days} for Vault")
     if a.archive:
         errs.append('cloud has no Vault Archive; the only route is a VBR backup copy job: '
                     'use --copy "...,archive"')
@@ -747,7 +751,7 @@ def build_cloud(a, block_gen=None):
         "VmSourceTb": a.tb, "VmChangeRatePercent": a.change, "CompressionPercent": a.reduction,
         "VmObjectRetention": {"Days": a.days,
                               "Gfs": {"Weeks": a.weeks, "Months": a.months, "Years": a.years}},
-        "Immutability": True, "VmImmutabilityDays": a.immut,
+        "Immutability": True, "VmImmutabilityDays": a.days,  # the appliance locks for retention
         "GrowthRatePercent": a.growth, "GrowthRateScopeYears": a.forecast_years,
     }
 
@@ -765,8 +769,9 @@ def cloud_points_args(a):
     """VM engine args for the hybrid --points request: the cloud policy, Vault, no archive."""
     v = argparse.Namespace(**copy_defaults("vm"))
     for k in ("tb", "change", "reduction", "growth", "forecast_years",
-              "days", "weeks", "months", "years", "immut", "platform", "points"):
+              "days", "weeks", "months", "years", "platform", "points"):
         setattr(v, k, getattr(a, k))
+    v.immut = a.days  # the appliance locks for retention, as build_cloud sends it
     return v
 
 
@@ -779,15 +784,13 @@ def cloud_points_drift(t, points_req):
 
 def targets_cloud(cli):
     a = argparse.Namespace(**vars(cli))  # resolved settings; the CLI args stay as given
-    if a.immut is None:  # like the web UI, immutability defaults to retention
-        a.immut = a.days
     t = Target("primary", "/PublicCloud", validate_cloud, build_cloud,
                figures_cloud, CLOUD_ROUNDING,
                block_gen=CLOUD_BLOCK_GEN[a.platform], args=a)
     if a.points:
         # /PublicCloud returns no restore points, so --points asks the VM engine
         # for the same policy at the appliance's block generation. validate_cloud
-        # already checked the inputs (cloud lets immut exceed days; so does /VmAgent).
+        # already checked the inputs.
         add_request(t, engine_target("primary", "vm", cloud_points_args(a),
                                      block_gen=CLOUD_BLOCK_GEN[a.platform]), cloud_points_drift)
     return [t]
@@ -801,7 +804,7 @@ def _add_cloud(sub):
     p.add_argument("--platform", choices=list(CLOUD_TYPE), required=True)
     _add_source(p, change=1, reduction=50, change_help="daily change %% (>= 0.1)")
     _add_retention(p)
-    p.add_argument("--immut", type=int, help="immutability days (default --days; may exceed it)")
+    p.add_argument("--immut", help=argparse.SUPPRESS)  # any value exits 2: the appliance locks for --days
     _add_growth(p)
     p.add_argument("--archive", action="store_true", help=argparse.SUPPRESS)  # rejected
     _add_output(p, points_help="restore points from a second /VmAgent request (+ points_drift_tb)")

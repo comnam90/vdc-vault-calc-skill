@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** `cloud --immut`. VB for Azure and VB for AWS lock backups for their retention plus block generation, with no separate immutability period, so `cloud` now always sends `--days` as the immutability (in the `--points` request too), and an explicit `--immut` exits 2. A `cloud` copy's `immut` key is unchanged: the copy is a VBR job. The skill asks which retention the user means when they give an appliance immutability period that differs from it.
+
 ### Added
 
+- reference.md Known limits: VB for Azure / VB for AWS start a block generation per backup schedule type, while the calculator adds one, so `cloud` may undercount with GFS on.
 - Contributor guardrails, none of them part of the installed plugin:
   - a `changelog` CI check that fails a PR without a `CHANGELOG.md` change, unless it carries the `skip-changelog` label (marketplace pins);
   - `docs/agents/research.md`, the convention for resolving wayfinder research tickets;

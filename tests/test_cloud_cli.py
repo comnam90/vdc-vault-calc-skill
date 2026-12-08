@@ -58,10 +58,11 @@ class TestCloudPayload(unittest.TestCase):
         self.assertEqual((p["VmObjectRetention"]["Days"], p["VmImmutabilityDays"]), (60, 60))
         self.assertEqual((p["GrowthRatePercent"], p["GrowthRateScopeYears"]), (10, 3))
 
-    def test_immut_may_exceed_days(self):
-        rc, out, _, _ = cloud("--immut", "90", "--dry-run")
+    def test_immutability_is_retention(self):
+        # VB for Azure/AWS lock backups for retention plus block generation: no separate period
+        rc, out, _, _ = cloud("--days", "45", "--dry-run")
         p = json.loads(out)
-        self.assertEqual((rc, p["VmObjectRetention"]["Days"], p["VmImmutabilityDays"]), (0, 30, 90))
+        self.assertEqual((rc, p["VmObjectRetention"]["Days"], p["VmImmutabilityDays"]), (0, 45, 45))
 
     def test_source_unit_tb_converts_to_tib(self):
         _, out, _, _ = run_cli(["cloud", "--platform", "azure", "--tb", "35.07", "--source-unit", "tb",
@@ -111,13 +112,16 @@ class TestCloudRules(unittest.TestCase):
             cloud(platform="google")
         self.assertEqual(cm.exception.code, 2)
 
-    def test_immut_min_30(self):
-        self.assertIn("--immut must be >= 30", self.rejected("--immut", "14"))
+    def test_immut_rejected(self):
+        for n in ("14", "30", "60", "abc"):
+            err = self.rejected("--immut", n)
+            self.assertIn("--immut", err, n)
+            self.assertIn("retention plus block generation", err, n)
+            self.assertIn("--days", err, n)
 
     def test_days_min_30(self):
-        # --immut defaults to --days, so both minimums are reported
         err = self.rejected("--days", "14")
-        self.assertIn("--days must be >= 30", err)
+        self.assertEqual(err, "error: --days must be >= 30 for Vault\n")
 
     def test_archive_points_to_copy(self):
         self.assertIn('--copy "...,archive"', self.rejected("--archive"))
@@ -155,14 +159,15 @@ class TestCloudPoints(unittest.TestCase):
             self.assertEqual((vm["archiveTierEnabled"], vm["immutablePerf"]), (False, True))
 
     def test_second_request_same_policy(self):
-        _, _, _, fake = cloud("--points", "--change", "2", "--reduction", "40", "--days", "30",
-                              "--immut", "90", "--growth", "10",
+        _, _, _, fake = cloud("--points", "--change", "2", "--reduction", "40", "--days", "45",
+                              "--growth", "10",
                               platform="aws")
         vm = fake.calls[1][1]
         self.assertEqual((vm["sourceTB"], vm["ChangeRate"], vm["Reduction"]), (31.9, 2, 40))
-        self.assertEqual((vm["days"], vm["Weeklies"], vm["Monthlies"], vm["Yearlies"]), (30, 5, 12, 3))
-        # cloud allows immutability beyond retention; the VM engine handles it the same way
-        self.assertEqual((vm["immutablePerfDays"], vm["immutableCapDays"]), (90, 90))
+        self.assertEqual((vm["days"], vm["Weeklies"], vm["Monthlies"], vm["Yearlies"]), (45, 5, 12, 3))
+        # the appliance's immutability is its retention, in both requests
+        self.assertEqual(fake.calls[0][1]["VmImmutabilityDays"], 45)
+        self.assertEqual((vm["immutablePerfDays"], vm["immutableCapDays"]), (45, 45))
         self.assertEqual(vm["GrowthRatePercent"], 10)
 
     def test_points_match_vm_points_format(self):

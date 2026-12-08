@@ -41,6 +41,7 @@ SHARED = {
     "--forecast-years": ("-1", "0"),
     "--migrated-years": ("-1", "0"),
 }
+SHARED_NO_IMMUT = {k: v for k, v in SHARED.items() if k != "--immut"}
 BOUNDS = {
     "vm": {**SHARED, "--change": ("0.09", str(vcalc.MIN_CHANGE)), "--days": floor(vcalc.VAULT_MIN_DAYS),
            "--window": ("0", "0.5"), "--archive-days": floor(vcalc.ARCHIVE_MIN_MOVE),
@@ -49,7 +50,8 @@ BOUNDS = {
            "--capacity-immut": floor(vcalc.CAPACITY_MIN_IMMUT)},
     "nas": {**SHARED, "--change": ("-1", "0"), "--days": ("0", "1"), "--window": ("0", "0.5"),
             "--items-m": ("0", "1"), "--sources": ("0", "1")},
-    "cloud": {**SHARED, "--change": ("0.09", str(vcalc.MIN_CHANGE)), "--days": floor(vcalc.VAULT_MIN_DAYS)},
+    # cloud has no --immut (any value exits 2, test_cloud_cli): --days carries the immutability floor
+    "cloud": {**SHARED_NO_IMMUT, "--change": ("0.09", str(vcalc.MIN_CHANGE)), "--days": floor(vcalc.VAULT_MIN_DAYS)},
 }
 # Copy spec keys with a floor, checked by the copy engine's rules (a cloud copy is a vm run).
 COPY_SHARED = {"immut": floor(vcalc.VAULT_MIN_IMMUT), "reduction": ("-1", "0"),
