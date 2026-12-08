@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `GLOSSARY.md` defines **Forever forward incremental**, the chain VBR writes to Vault for a backup job or backup copy job with no GFS. Contributor docs, not part of the installed plugin.
+
 ### Changed
 
 - The skill eval suite grades the skill's decisions only (it fires, the command and flags it builds, asking versus running): eval runs can't reach the calculator, so the two graders that needed figures are gone. Contributor tooling, not part of the installed plugin.
