@@ -12,7 +12,7 @@ import sys
 import urllib.error
 import urllib.request
 
-VERSION = "0.5.0"  # keep in step with plugin/.claude-plugin/plugin.json
+VERSION = "0.5.1"  # keep in step with plugin/.claude-plugin/plugin.json
 BASE_URL = os.environ.get("VCALC_BASE_URL", "https://calculator.veeam.com/vse/api")
 BLOCK_GEN = {"azure": 10, "aws": 30}
 DISK_ARCHIVE, DISK_CAPACITY = 4, 13

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-08
+
 ### Changed
 
 - reference.md: Reading `--points` explains that a GFS point takes the place of a daily slot (30 days with monthlies shows 34 dailies, then `M1`), and why the whole-week tail isn't immutable. The Known limits bullet **Daily chain without GFS** is now **Daily chain (whole weeks)**. It says the calculator assumes a weekly full even with GFS on, which matches VBR with weeklies but not with monthly or yearly GFS only. No CLI change.
@@ -168,7 +170,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guidance for sizing backup copy jobs as separate runs.
 - Plugin and marketplace manifests, so the repository installs as a Claude Code plugin.
 
-[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/comnam90/vdc-vault-calc-skill/compare/v0.3.0...v0.4.0
