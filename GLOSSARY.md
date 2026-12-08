@@ -12,6 +12,8 @@
 
 **Backup copy job (BCJ)**: A VBR job that copies an existing backup to a further target with its own retention and immutability. The only way to get public cloud VM backups into Vault Archive is a BCJ to a scale-out backup repository built from Vault with Vault Archive.
 
+**Forever forward incremental**: A backup chain of one full plus daily increments, where each day the oldest increment merges into the full, so an N-day policy keeps N + 1 restore points. It's what VBR writes to Vault for a backup job or BCJ with no GFS. With GFS on, the chain is forward incremental instead: periodic fulls, with whole chains kept.
+
 **Hardened repository**: A Veeam Hardened Repository: an on-premises Linux repository with XFS block cloning and immutability. The only repository that isn't Vault that this plugin sizes. It isn't bought as Vault, so its storage is never counted in a Vault total.
 
 **Local target**: A target that is a hardened repository. It can be a primary backup's target or a scale-out backup repository's performance tier.
