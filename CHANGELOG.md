@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The skill derives `vm --tb` from an RVTools export: reference.md Units has a **Source size from RVTools** section (the per-VM rule, a totalling script, caveats, the VBR Data size cross-check, citations), and SKILL.md's arithmetic rule now limits results, not inputs (totalling an export with a script is allowed). Two eval cases cover it. No CLI change.
 - reference.md Known limits: VB for Azure / VB for AWS start a block generation per backup schedule type, while the calculator adds one, so `cloud` may undercount with GFS on.
 - Contributor guardrails, none of them part of the installed plugin:
   - a `changelog` CI check that fails a PR without a `CHANGELOG.md` change, unless it carries the `skip-changelog` label (marketplace pins);

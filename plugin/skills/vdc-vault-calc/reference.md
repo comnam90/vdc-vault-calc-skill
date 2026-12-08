@@ -152,6 +152,40 @@ Errors come back as `{success:false, messages:[...]}` or as `errors{field:[msg]}
 - **Getting this wrong** by passing a decimal-TB figure as TiB overstates the quote by about 10%.
 - **Absolute counts** (PUTs, throughput, compute) also assume binary bytes, so they're correct once the input is in TiB.
 
+### Source size from RVTools
+Only when the user brings RVTools data (an export, or figures they say come from it). Never suggest RVTools unprompted.
+
+**The rule, per VM** (a VMware VM; VBR reads close to guest-used capacity, not provisioned capacity):
+- vPartition used capacity is `Consumed MiB`, or `Capacity MiB − Free MiB` where Consumed is blank. Skip rows with a blank `Free MiB`: RVTools leaves it empty when there is no VMware Tools data.
+- A VM with **no** vPartition rows counts its vDisk `Capacity MiB` (provisioned). Never count a VM both ways.
+- Exclude templates and SRM placeholders.
+- The total in MiB ÷ 1024² is TiB. Pass it as `--tb`, with **no** `--source-unit tb`: the columns are binary, and older exports label the same columns `MB`.
+
+**How:**
+- With the `.xlsx` and a code tool, total it with a script, then show vPartition used MiB, vDisk-only MiB, VM counts, exclusions and the TiB result before sizing. A sketch (sheet and column names as RVTools exports them; adapt if the export differs):
+  ```python
+  import pandas as pd
+  x = pd.read_excel("export.xlsx", sheet_name=None)
+  part, disk = x["vPartition"], x["vDisk"]
+  for d in (part, disk):
+      d.drop(d[(d["Template"] == True) | (d["SRM Placeholder"] == True)].index, inplace=True)
+  part = part[part["Free MiB"].notna()]
+  used = part["Consumed MiB"].fillna(part["Capacity MiB"] - part["Free MiB"])
+  used_mib = used.sum()
+  no_tools = disk[~disk["VM"].isin(part["VM"])]
+  total_tib = (used_mib + no_tools["Capacity MiB"].sum()) / 1024**2
+  ```
+- Otherwise, ask the user for the two totals, naming the exact sheets and columns: vPartition `Consumed MiB` (or `Capacity MiB − Free MiB`), and vDisk `Capacity MiB` for VMs with no vPartition rows.
+
+**Caveats** (the figure is an estimate):
+- *Under-counts:* deleted blocks on non-NTFS guests (VBR's deleted-file-block exclusion is NTFS-only), Linux swap, and disks with no guest volume on a VM that has volumes on other disks.
+- *Over-counts:* VMs without Tools fall back to provisioned capacity, and disks VBR skips (independent disks, physical-mode RDMs, in-guest iSCSI).
+- A per-disk refinement is possible: vPartition `Disk Key` maps partitions to vDisk rows, which catches unmapped disks and drops the disks VBR skips.
+
+**Better source:** if VBR already backs these VMs up, use a full restore point's **Data size** in Backup Properties. Not the job session's `Processed` counter, which is provisioned size.
+
+**Sources:** RVTools documentation ([Dell](https://www.dell.com/en-us/shop/vmware/sl/rvtools), PDF at https://downloads.dell.com/RVTools/Rvtools.pdf); VBR user guide (helpcenter.veeam.com, build 13.2): [Changed Block Tracking](https://helpcenter.veeam.com/docs/vbr/userguide/changed_block_tracking.html?ver=13), [Deleted File Blocks](https://helpcenter.veeam.com/docs/vbr/userguide/dirty_blocks.html?ver=13), [Swap Files](https://helpcenter.veeam.com/docs/vbr/userguide/swap_files.html?ver=13), [System Requirements: VMware vSphere](https://helpcenter.veeam.com/docs/vbr/userguide/platform_support_vm.html?ver=13), [Viewing Job Session Results](https://helpcenter.veeam.com/docs/vbr/userguide/session_results.html?ver=13), [Viewing Backup Properties](https://helpcenter.veeam.com/docs/vbr/userguide/view_backup_properties.html?ver=13).
+
 ## Known limits
 - **NAS has no Vault Archive option.** The API's NAS "archive copy" sizes a disk repository, not Vault Archive, so the CLI doesn't expose it.
 - **`--sources` (NAS) only changes compute sizing**, such as proxy tasks. Storage and PUTs are the same either way.
