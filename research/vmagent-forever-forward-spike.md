@@ -14,24 +14,21 @@ no code and decides nothing about using a mapping.
   The calculator lays out a forward-incremental chain with a synthetic full
   every 7th day (block-cloned, so only the oldest full is full size). 30 days
   gives 35 points, 45 gives 49, 60 gives 63, 90 gives 91 and 180 gives 182.
-- **No input yields exactly N points for N = 30/45/60/90/180.** Only `days`
-  changes the count, and only multiples of 7 give N = `days`. No request field
+- **No input yields exactly N points for N = 30/45/60/90/180.** Of the fields
+  tried, only `days` changes the count downwards (`ObjectStorage=false` adds a
+  week), and only multiples of 7 give N = `days`. No request field
   switches the chain to forever-forward (table below).
 - **Closest found ("lock padding"):** send `days = 7 x floor(N/7)` and
-  `immutablePerfDays = N`. Its `totalStorageTB` equals the calculator's own
-  N-point figure, `full + (N - 1) x inc + blockGen x inc`, exactly, for every
-  N tested, on Azure (10) and AWS (30) block generation and at 1% and 3%
-  change. It does that by moving the missing increments into the immutability
-  overhead. So the point list (28, not 30), the `immut_overhead_tb` split, and
-  every GFS / Vault Archive case are wrong: with any GFS the total no longer
-  matches either (see below). It is a figure match on GFS-free policies only,
+  `immutablePerfDays = N`. Its `totalStorageTB` equals
+  `full + (N - 1) x inc + blockGen x inc` (hand arithmetic from the
+  calculator's per-point sizes; the calculator never returns this figure for
+  N = 30) exactly, for every N tested, on Azure (10) and AWS (30) block
+  generation and at 1% and 3% change. It does that by moving the missing
+  increments into the immutability overhead. So the point list (28, not 30)
+  and the `immut_overhead_tb` split are wrong, and with any GFS the
+  performance-tier total no longer matches either (`archive_tb` is unchanged;
+  see below). It is a figure match on GFS-free policies only,
   not a forever-forward layout.
-- **With GFS the question may be moot.** The official VBR docs say that, for a
-  backup copy job, "after you enable the GFS retention, the backup chain
-  switches from the forever-forward incremental policy to forward incremental"
-  ([Long-Term Retention Policy (GFS)](https://helpcenter.veeam.com/docs/vbr/userguide/backup_copy_gfs.html)).
-  The calculator's weekly GFS points sit on its weekly synthetic fulls. The
-  equivalent rule for primary backup jobs was not checked in this spike.
 
 ## How the calculator lays out the chain
 
@@ -96,8 +93,15 @@ request model wasn't readable without decompiling it; that was not attempted.
 
 ## Lock padding: `days = 7 x floor(N/7)`, `immutablePerfDays = N`
 
-Target = the calculator's own N-point figure: `5.0 + (N - 1) x 0.05 +
+Target = hand arithmetic from the calculator's per-point sizes, an N-point
+chain plus its block-generation overhead: `5.0 + (N - 1) x 0.05 +
 blockGen x 0.05`. "Native" sends `--days N --immut N`.
+
+The match is an identity, not an independent confirmation. With `days` a
+multiple of 7, the performance tier is `full + (days - 1) x inc`, and the
+overhead rule above adds `(immut + blockGen - days) x inc`. Together they sum
+to `full + (immut + blockGen - 1) x inc` whatever `days` is: the lock alone
+sets the total, and the layout never changes.
 
 | N | native points / vault_tb | mapped days | mapped points / vault_tb / overhead | target |
 |---:|---|---:|---|---:|
@@ -129,8 +133,9 @@ What breaks:
   silently.
 - **GFS (4W/12M/1Y) no longer matches.** N=30: native 46 points, 9.95;
   mapped (28/30) 40 points, 9.85. Removing 5 dailies from native gives 9.70.
-  At `days=28` W4 grows to 0.15 (it bridges to M1) and M1 becomes a separate
-  point (12 GFS points against 11). N=45: native 10.65, mapped (42/45) 10.45.
+  The 46 to 40 drop is the six dailies D29–D34. M1 is a separate point both
+  ways, but at `days=28` W4 grows from 0.05 to 0.15, and M1's `isGFS` flips
+  from false to true (W1–W4 carry no `isGFS` either way). N=45: native 10.65, mapped (42/45) 10.45.
   Monthly-only GFS (`--months 12`) behaves the same: 9.95 against 9.85.
 - **Vault Archive is unaffected but the performance tier still drifts.** With
   4W/12M/1Y `--archive`, `archive_tb` is 7.25 both ways; `--standalone` gives
@@ -149,6 +154,14 @@ calculator's own N-point `vault_tb` on GFS-free policies for both block
 generations, but only by misstating the point list and the immutability
 overhead, sending values that break the Vault rules, and drifting once any
 GFS is set.
+
+Related, unverified for primary jobs: the official VBR docs say that for a
+backup copy job, after GFS retention is enabled, the chain switches from
+forever-forward incremental to forward incremental
+([Long-Term Retention Policy (GFS)](https://helpcenter.veeam.com/docs/vbr/userguide/backup_copy_gfs.html),
+confirmed on helpcenter.veeam.com, v13). The calculator's weekly GFS points sit
+on its weekly synthetic fulls. The rule for primary backup jobs, and the
+pre-13.2 docs, were not checked in this spike.
 
 ## Requests used
 
