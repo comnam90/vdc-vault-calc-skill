@@ -113,7 +113,7 @@ class TestCloudCopyEngine(unittest.TestCase):
         self.assertEqual((primary["VmSourceTb"], copy["sourceTB"]), (29.0129, 29.0129))
 
     def test_copy_policy_takes_cli_defaults_not_primarys(self):
-        _, (_, copy) = self.payloads("", platform="aws", extra=["--days", "90", "--immut", "120"] + GFS)
+        _, (_, copy) = self.payloads("", platform="aws", extra=["--days", "90"] + GFS)
         self.assertEqual((copy["retention"]["days"], copy["immutablePerfDays"]), (30, 30))
         self.assertEqual((copy["Weeklies"], copy["Monthlies"], copy["Yearlies"]), (0, 0, 0))
         self.assertEqual(copy["blockGenerationDays"], 10)  # platform azure
@@ -153,12 +153,19 @@ class TestCloudCopyRules(unittest.TestCase):
         self.assertRejected("window=4", contains=["error: copy1: unknown copy key 'window'"])
 
     def test_every_target_checked_one_line_each(self):
-        err = self.assertRejected("days=20", "platform=aws,months=6,archive", extra=["--immut", "20"])
+        err = self.assertRejected("days=20", "platform=aws,months=6,archive", extra=["--days", "20"])
         lines = err.splitlines()
         self.assertEqual(len(lines), 3)
-        self.assertTrue(lines[0].startswith("error: primary: --immut must be >= 30"))
+        self.assertTrue(lines[0].startswith("error: primary: --days must be >= 30"))
         self.assertTrue(lines[1].startswith("error: copy1: days must be >= 30"))
         self.assertTrue(lines[2].startswith("error: copy2: Vault Archive needs an Azure-edition"))
+
+    def test_copy_immut_still_accepted(self):
+        # the primary has no --immut; a cloud copy is a VBR job and keeps its immut key
+        rc, _, err, fake = cloud_run("days=60,immut=60")
+        self.assertEqual(rc, 0, err)
+        _, (_, copy) = fake.calls
+        self.assertEqual((copy["retention"]["days"], copy["immutablePerfDays"]), (60, 60))
 
     def test_primary_archive_still_points_to_copy(self):
         err = self.assertRejected("months=6,archive", extra=["--archive"])
