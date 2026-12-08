@@ -90,7 +90,7 @@ When CLI behaviour changes:
 - Bump `version` in `plugin.json` and `VERSION` in `vcalc.py`. Installed copies only update when the version changes.
 - A spec that ships in slices with a release ticket bumps once, in that ticket. Each slice adds `## [Unreleased]` entries only.
 - After tagging the release, set `ref` and `sha` in `.claude-plugin/marketplace.json` to the new tag and its commit. The marketplace installs the plugin from that commit, not from main, so merging to main releases nothing.
-  - The pin gets no CHANGELOG entry: it is part of that release, and an `[Unreleased]` entry would land in the next release's notes.
+  - The pin gets no CHANGELOG entry: it is part of that release, and an `[Unreleased]` entry would land in the next release's notes. Label its PR `skip-changelog`, or the changelog check fails.
 
 ## Verifying behaviour
 
@@ -99,7 +99,8 @@ The live public API is the only source of truth, and all examples are synthetic.
 - **Web UI check.** Any payload flag combination no released command sends yet (e.g. archive on a SOBR), or a value relationship a lifted rule used to reject, is UI-checked before it's called verified: `docs/agents/ui-check.md`.
 - **Skill behaviour.** A change to what SKILL.md has the agent decide (ask or run, which flags) gets a case in `evals/`, run with `tools/skill_eval.py`. Eval runs can't reach the calculator, so cases grade the decision, not figures. If it exits 2 because the CLI isn't logged in, ask the user to run `claude auth login`: subagents handed SKILL.md never test how the skill triggers or its `allowed-tools`.
 - **Supported features.** Check what VBR, VB for Azure and VB for AWS support with the `veeam-kb` MCP. Its usage is in the `veeam-knowledge-service` skill.
-- **Pre-13.2 v13 docs.** The `veeam-kb` index holds only the latest v13 (13.2). Earlier v13 pages are in `comnam90/veeam-docs-vbr-dump` (`docs/<topic>.md`, dated by commit). Check both before saying a VBR behaviour applies to the builds the plugin sizes.
+- **Pre-13.2 v13 docs.** The `veeam-kb` index holds only the latest v13 (13.2). Earlier v13 pages are in `comnam90/veeam-docs-vbr-dump` (`docs/<topic>.md`, dated by commit). It holds the VBR user guide only, so VB for Azure / VB for AWS plug-in pages have no pre-13.2 copy. Check both before saying a VBR behaviour applies to the builds the plugin sizes.
+- **Vault block generation** is 10 days on the Azure edition (like Azure Blob) and 30 on the AWS edition (like Amazon S3). The 13.2 Block Generation page lists Vault under "all other types" (10). That page is out of date, so don't change `BLOCK_GEN` because of it.
 - **SOBR immutability** is split by tier across `immutability_performance_tier` (its scenarios cover object storage only), `hardened_repository_sobr`, `immutability_capacity_tier`, `gfs_immutability_sobr` and `block_gen`. Read the page for the tier in question. Block generation applies to object storage only.
 - **Changing a Vault rule because of a doc.** The `veeam-kb` index can lag helpcenter.veeam.com by weeks. Fetch the cited page once to confirm the sentence: `curl -sL '<url>?ver=13'`, then strip the tags and grep. WebFetch truncates these pages.
 - **Public repo.** Cite only public API behaviour and official docs.

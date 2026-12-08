@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Contributor guardrails, none of them part of the installed plugin:
+  - a `changelog` CI check that fails a PR without a `CHANGELOG.md` change, unless it carries the `skip-changelog` label (marketplace pins);
+  - `docs/agents/research.md`, the convention for resolving wayfinder research tickets;
+  - a `CODING_STANDARDS.md` rule that a reference.md claim says whether it's the calculator's behaviour or VBR's;
+  - a `CLAUDE.md` note that Vault block generation is 10 days (Azure edition) and 30 (AWS edition), whatever the out-of-date 13.2 Block Generation page says.
 - `GLOSSARY.md` defines **Forever forward incremental**, the chain VBR writes to Vault for a backup job or backup copy job with no GFS. Contributor docs, not part of the installed plugin.
 
 ### Changed
