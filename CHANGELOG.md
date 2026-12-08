@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- reference.md: Reading `--points` explains that a GFS point takes the place of a daily slot (30 days with monthlies shows 34 dailies, then `M1`), and why the whole-week tail isn't immutable. The Known limits bullet **Daily chain without GFS** is now **Daily chain (whole weeks)**. It says the calculator assumes a weekly full even with GFS on, which matches VBR with weeklies but not with monthly or yearly GFS only. No CLI change.
+
 ## [0.5.0] - 2026-12-08
 
 ### Removed

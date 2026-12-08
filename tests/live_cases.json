@@ -363,5 +363,10 @@
     "name": "VM daily chain without GFS is whole weeks: 36 days lays out 42 points",
     "args": ["vm", "--tb", "10", "--days", "36", "--points"],
     "lines": ["performance(42pts,7.05TB):"]
+  },
+  {
+    "name": "VM daily chain with monthlies: a GFS point takes a daily slot, so 30 days shows D1-D34 then M1 in slot 35",
+    "args": ["vm", "--tb", "10", "--days", "30", "--months", "12", "--points"],
+    "lines": ["performance(46pts,9.45TB): D1-D30x0.05* D31-D34x0.05 M1x0.25"]
   }
 ]
