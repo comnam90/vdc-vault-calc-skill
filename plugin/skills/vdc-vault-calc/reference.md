@@ -184,6 +184,7 @@ Only when the user brings RVTools data (an export, or figures they say come from
   ```
   A VM whose vPartition rows all have a blank `Free MiB` has no usable rows, so it falls back to vDisk (provisioned) too; a VM with some usable rows counts those only.
 - Otherwise, ask the user for the two totals, naming the exact sheets and columns: vPartition `Consumed MiB` (or `Capacity MiB − Free MiB`), and vDisk `Capacity MiB` for VMs with no vPartition rows.
+- When the user gives the totals, convert them with a script too, as its own command: `python3 -c "print(round((<vPartition MiB> + <vDisk-only MiB>) / 1024**2, 2))"`. Then run `vcalc.py` with the printed TiB as a literal `--tb`, never `$(...)`.
 
 **Caveats** (the figure is an estimate):
 - *Under-counts:* deleted blocks on non-NTFS guests (VBR's deleted-file-block exclusion is NTFS-only: [Deleted File Blocks](https://helpcenter.veeam.com/docs/vbr/userguide/dirty_blocks.html?ver=13)), Linux swap (swap exclusion is NTFS-only: [Swap Files](https://helpcenter.veeam.com/docs/vbr/userguide/swap_files.html?ver=13)), and disks with no guest volume on a VM that has volumes on other disks.
