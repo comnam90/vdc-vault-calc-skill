@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- SKILL.md: derive inputs with a script even for a single MiB ÷ 1024², and run it as its own command before `vcalc.py`, passing the printed value as a literal. A chained or `$(...)` command falls outside the skill's `allowed-tools`. reference.md's RVTools section shows the one-line conversion for totals the user gives. Evals on Sonnet and Haiku showed Sonnet chaining the two (denied) and Haiku dividing by hand. No CLI change.
+
 ## [0.5.1] - 2026-12-08
 
 ### Changed
